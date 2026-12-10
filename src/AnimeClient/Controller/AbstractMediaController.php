@@ -8,12 +8,14 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
 namespace Aviat\AnimeClient\Controller;
 
+use Aviat\AnimeClient\API\Kitsu\Transformer\AnimeListTransformer;
+use Aviat\AnimeClient\API\Kitsu\Transformer\MangaListTransformer;
 use Aviat\AnimeClient\Controller as BaseController;
 use Aviat\AnimeClient\Model\Anime as AnimeModel;
 use Aviat\AnimeClient\Model\Manga as MangaModel;
@@ -21,7 +23,6 @@ use Aviat\AnimeClient\Types\AbstractType;
 use Aviat\AnimeClient\Types\FormItem;
 use Aviat\Ion\Json;
 use Aviat\Ion\JsonException;
-use Aviat\Ion\Transformer\AbstractTransformer;
 use TypeError;
 
 /**
@@ -95,10 +96,8 @@ abstract class AbstractMediaController extends BaseController
 
 	/**
 	 * Shared form update POST handler
-	 *
-	 * @param AbstractTransformer<mixed> $transformer
 	 */
-	protected function handleFormUpdate(AbstractTransformer $transformer): void
+	protected function handleFormUpdate(AnimeListTransformer|MangaListTransformer $transformer): void
 	{
 		$this->checkAuth();
 

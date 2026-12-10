@@ -47,10 +47,16 @@ trait MediaTrait
 	protected Kitsu\Model $kitsuModel;
 
 	/**
+	 * Optional DI container for logging
+	 */
+	protected null|ContainerInterface $mediaContainer = null;
+
+	/**
 	 * Anime constructor.
 	 */
 	public function __construct(ContainerInterface $container)
 	{
+		$this->mediaContainer = $container;
 		$this->anilistModel = $container->get('anilist-model');
 		$this->kitsuModel = $container->get('kitsu-model');
 
@@ -190,7 +196,7 @@ trait MediaTrait
 		}
 
 		$results = $requester->makeSettledRequests();
-		$logger = $this->container?->getLogger();
+		$logger = $this->mediaContainer?->getLogger();
 
 		$kitsuResult = $results['kitsu'] ?? ['status' => 0, 'body' => '', 'error' => 'Missing Kitsu response'];
 		$kitsuParsed = $this->parseMutationResult($kitsuResult);

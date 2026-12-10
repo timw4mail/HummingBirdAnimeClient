@@ -151,17 +151,4 @@ final class ListItem extends AbstractListItem
 
 		return $this->requestBuilder->mutateRequest('UpdateLibraryItem', $updateData);
 	}
-
-	private function getAuthHeader(): null|string
-	{
-		$auth = $this->getContainer()->get('auth');
-		$token = $auth->getAuthToken();
-
-		if ($token !== null && $token !== '')
-		{
-			return "bearer {$token}";
-		}
-
-		return null;
-	}
 }

@@ -187,7 +187,7 @@ final class AnimeCollection extends Collection
 
 		$id = $data['id'];
 		$anime = $this->animeModel->getAnimeById($id);
-		$altTitles = is_array($anime->titles ?? null) ? $anime->titles : [];
+		$altTitles = $anime->titles;
 		$rawTitle = $anime['title'] ?? null;
 		$title = is_string($rawTitle) && $rawTitle !== ''
 			? $rawTitle

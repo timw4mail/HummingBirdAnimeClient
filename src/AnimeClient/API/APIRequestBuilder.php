@@ -337,16 +337,15 @@ abstract class APIRequestBuilder
 
 	/**
 	 * Reset the class state for a new request
-	 *
-	 * @param non-empty-string $type
 	 */
 	private function resetState(null|string $url, string $type = 'GET'): void
 	{
 		$requestUrl = $url ?? $this->baseUrl;
+		$method = $type !== '' ? $type : 'GET';
 
 		$this->path = '';
 		$this->query = '';
-		$this->request = new Request($requestUrl, $type);
+		$this->request = new Request($requestUrl, $method);
 		$this->request->setInactivityTimeout(10.0);
 		$this->request->setTlsHandshakeTimeout(10.0);
 		$this->request->setTcpConnectTimeout(10.0);

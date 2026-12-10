@@ -33,7 +33,7 @@ class ClearThumbnails extends BaseCommand
 
 	private function clearThumbs(): void
 	{
-		$imgDir = $this->container !== null
+		$imgDir = isset($this->container)
 			? (string) $this->container->get('config')->get('img_cache_path')
 			: dirname(__DIR__, 3) . '/public/images';
 

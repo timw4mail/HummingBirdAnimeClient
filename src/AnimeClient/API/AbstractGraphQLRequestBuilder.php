@@ -51,7 +51,7 @@ abstract class AbstractGraphQLRequestBuilder extends APIRequestBuilder
 	 *
 	 * @param array<string, mixed> $options
 	 */
-	protected function applyRequestOptions(self $request, array $options): self
+	protected function applyRequestOptions(APIRequestBuilder $request, array $options): APIRequestBuilder
 	{
 		if (array_key_exists('form_params', $options))
 		{

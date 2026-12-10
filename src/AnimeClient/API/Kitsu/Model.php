@@ -797,7 +797,7 @@ final class Model
 				$segment = $this->container->get('session')
 					->getSegment(SESSION_SEGMENT);
 				$segment->clear();
-				$this->cache?->delete(K::AUTH_TOKEN_CACHE_KEY);
+				$this->cache->delete(K::AUTH_TOKEN_CACHE_KEY);
 
 				$logger?->warning('Empty or invalid Kitsu list page response', [
 					'query' => $queryName,

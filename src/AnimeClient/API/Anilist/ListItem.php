@@ -100,7 +100,7 @@ final class ListItem extends AbstractListItem
 			: AnimeWatchingStatus::KITSU_TO_ANILIST;
 		$status = $data->reconsuming === true
 			? AnilistStatus::REPEATING
-			: ($statusMap[$data->status] ?? AnilistStatus::CURRENT);
+			: ($statusMap[$data->status] ?? AnilistStatus::WATCHING);
 
 		$payload = [
 			'id' => (int) $id,
