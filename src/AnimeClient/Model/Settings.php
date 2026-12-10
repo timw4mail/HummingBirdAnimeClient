@@ -204,13 +204,32 @@ final class Settings
 		$savePath = _dir($root, 'app', 'config');
 		$saveFile = _dir($savePath, 'admin-override.toml');
 
-		if (! is_dir($savePath))
+		if (! is_dir($savePath) || ! is_writable($savePath))
 		{
 			return false;
 		}
 
-		$saved = file_put_contents($saveFile, arrayToToml($settings));
+		$tmpFile = tempnam($savePath, 'admin-override-');
+		if ($tmpFile === false)
+		{
+			return false;
+		}
 
-		return $saved !== false;
+		$saved = file_put_contents($tmpFile, arrayToToml($settings));
+		if ($saved === false)
+		{
+			@unlink($tmpFile);
+
+			return false;
+		}
+
+		if (! rename($tmpFile, $saveFile))
+		{
+			@unlink($tmpFile);
+
+			return false;
+		}
+
+		return true;
 	}
 }

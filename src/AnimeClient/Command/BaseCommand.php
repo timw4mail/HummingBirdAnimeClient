@@ -143,8 +143,11 @@ abstract class BaseCommand extends Command
 			: [];
 
 		$configArray = array_replace_recursive($baseConfig, $config, $overrideConfig);
+		$checkedConfig = \Aviat\AnimeClient\Types\Config::check($configArray);
 
-		return $this->_di($configArray, $APP_DIR);
+		$di = require "{$APP_DIR}/bootstrap.php";
+
+		return $di(is_array($checkedConfig) ? $checkedConfig : $configArray);
 	}
 
 	private function _line(

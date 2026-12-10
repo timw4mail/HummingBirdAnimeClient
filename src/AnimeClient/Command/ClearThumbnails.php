@@ -33,31 +33,42 @@ class ClearThumbnails extends BaseCommand
 
 	private function clearThumbs(): void
 	{
-		$imgDir = dirname(__DIR__, 3) . '/public/images';
+		$imgDir = $this->container !== null
+			? (string) $this->container->get('config')->get('img_cache_path')
+			: dirname(__DIR__, 3) . '/public/images';
 
-		$paths = [
-			'anime/*.jpg',
-			'anime/*.png',
-			'anime/*.webp',
-			'avatars/*.gif',
-			'avatars/*.jpg',
-			'avatars/*.png',
-			'avatars/*.webp',
-			'characters/*.jpg',
-			'characters/*.png',
-			'characters/*.webp',
-			'manga/*.jpg',
-			'manga/*.png',
-			'manga/*.webp',
-			'people/*.jpg',
-			'people/*.png',
-			'people/*.webp',
+		$subDirs = [
+			'anime' => ['jpg', 'png', 'webp'],
+			'avatars' => ['gif', 'jpg', 'png', 'webp'],
+			'characters' => ['jpg', 'png', 'webp'],
+			'manga' => ['jpg', 'png', 'webp'],
+			'people' => ['jpg', 'png', 'webp'],
 		];
 
-		foreach ($paths as $path)
+		foreach ($subDirs as $dir => $extensions)
 		{
-			$cmd = "find {$imgDir} -path \"*/{$path}\" | xargs rm -f";
-			exec($cmd);
+			$targetDir = rtrim($imgDir, '/') . '/' . $dir;
+			if (! is_dir($targetDir))
+			{
+				continue;
+			}
+
+			foreach ($extensions as $ext)
+			{
+				$files = glob("{$targetDir}/*.{$ext}");
+				if (! is_array($files))
+				{
+					continue;
+				}
+
+				foreach ($files as $file)
+				{
+					if (is_file($file) && ! @unlink($file))
+					{
+						$this->echoWarning("Failed to remove cached image: {$file}");
+					}
+				}
+			}
 		}
 	}
 }

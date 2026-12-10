@@ -727,7 +727,7 @@ abstract class Stringy implements Countable, IteratorAggregate, ArrayAccess, \St
 	 */
 	public function isSerialized(): bool
 	{
-		return $this->str === 'b:0;' || @unserialize($this->str) !== false;
+		return $this->str === 'b:0;' || @unserialize($this->str, ['allowed_classes' => false]) !== false;
 	}
 
 	/**

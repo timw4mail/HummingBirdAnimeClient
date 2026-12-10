@@ -39,7 +39,7 @@ $nestedPrefix = 'config';
 		</div>
 		<br />
 		<?php foreach ($hiddenFields as $field): ?>
-			<?= $field->__toString() ?>
+			<?= (string) $field ?>
 		<?php endforeach ?>
 		<button type="submit">Save Changes</button>
 	</main>

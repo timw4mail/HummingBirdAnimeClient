@@ -99,7 +99,7 @@ class ArrayType
 		if (array_key_exists($method, $this->nativeInPlaceMethods))
 		{
 			$func = $this->nativeInPlaceMethods[$method];
-			$func($this->arr);
+			$func($this->arr, ...$args);
 
 			return $this->arr;
 		}
@@ -128,7 +128,7 @@ class ArrayType
 
 			foreach ($key as $level)
 			{
-				if (! array_key_exists($level, $pos))
+				if (! is_array($pos) || ! array_key_exists($level, $pos))
 				{
 					return false;
 				}
@@ -223,7 +223,7 @@ class ArrayType
 
 		foreach ($key as $level)
 		{
-			if ($pos === [] || ! is_array($pos))
+			if ($pos === [] || ! is_array($pos) || ! array_key_exists($level, $pos))
 			{
 				// Directly returning a NULL value here will
 				// result in a reference error. This isn't

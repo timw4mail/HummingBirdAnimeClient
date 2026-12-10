@@ -27,6 +27,7 @@
 			<?php if ($hasSectionWrapper): ?>
 			</div>
 			<?php endif ?>
+			<?php $i++; ?>
 		<?php endif ?>
-	<?php $i++; endforeach ?>
+	<?php endforeach ?>
 </div>

@@ -44,10 +44,15 @@ class Collection extends DB
 	 */
 	protected function init(): void
 	{
-		try {
+		try
+		{
 			$this->db = Query($this->dbConfig);
 		}
-		catch (PDOException) {
+		catch (PDOException $e)
+		{
+			$this->container->getLogger()?->warning('Database connection failed, falling back to in-memory SQLite', [
+				'exception' => $e->getMessage(),
+			]);
 			$this->db = Query([
 				'type' => 'sqlite',
 				'file' => ':memory:',
@@ -62,9 +67,19 @@ class Collection extends DB
 
 			if ($dbFileName !== ':memory:')
 			{
-				$rawFile = file_get_contents($dbFileName);
-				$dbFile = $rawFile !== false ? $rawFile : '';
-				$this->db = str_starts_with($dbFile, 'SQLite format 3') ? $this->db : null;
+				$header = '';
+				if (is_readable($dbFileName))
+				{
+					$handle = @fopen($dbFileName, 'rb');
+					if ($handle !== false)
+					{
+						$bytes = fread($handle, 16);
+						fclose($handle);
+						$header = $bytes !== false ? $bytes : '';
+					}
+				}
+
+				$this->db = str_starts_with($header, 'SQLite format 3') ? $this->db : null;
 			}
 		}
 	}

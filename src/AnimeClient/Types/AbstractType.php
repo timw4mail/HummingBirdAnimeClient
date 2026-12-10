@@ -47,8 +47,9 @@ abstract class AbstractType implements ArrayAccess, Countable, Stringable
 
 	/**
 	 * Populate values for un-serializing data
+	 * @param array<string, mixed> $properties
 	 */
-	public static function __set_state(mixed $properties): self
+	public static function __set_state(array $properties): static
 	{
 		return new static($properties);
 	}

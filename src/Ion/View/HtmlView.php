@@ -15,6 +15,8 @@
 namespace Aviat\Ion\View;
 
 use Aviat\Ion\Di\ContainerAware;
+use Aviat\Ion\Di\ContainerInterface;
+use InvalidArgumentException;
 use Laminas\Diactoros\Response\HtmlResponse;
 use Throwable;
 
@@ -46,11 +48,11 @@ class HtmlView extends HttpView
 	/**
 	 * Create the Html View
 	 */
-	public function __construct()
+	public function __construct(ContainerInterface $container)
 	{
 		parent::__construct();
 
-		$this->setContainer(func_get_arg(0));
+		$this->setContainer($container);
 		$this->response = new HtmlResponse('');
 	}
 
@@ -84,14 +86,28 @@ class HtmlView extends HttpView
 	 */
 	public function renderTemplate(string $path, array $data = []): string
 	{
+		if (! is_file($path))
+		{
+			throw new InvalidArgumentException("Template file does not exist: {$path}");
+		}
+
 		$data = array_merge($this->baseData, $data);
 
-		return (function () use ($data, $path) {
+		return (function (string $__templatePath, array $__templateData): string {
 			ob_start();
-			extract($data, EXTR_OVERWRITE);
-			include_once $path;
-			$rawBuffer = ob_get_clean();
-			$buffer = $rawBuffer === false ? '' : $rawBuffer;
+			try
+			{
+				extract($__templateData, EXTR_OVERWRITE);
+				include $__templatePath;
+				$rawBuffer = ob_get_clean();
+				$buffer = $rawBuffer === false ? '' : $rawBuffer;
+			}
+			catch (Throwable $e)
+			{
+				ob_end_clean();
+
+				throw $e;
+			}
 
 			// Very basic html minify, that won't affect content between html tags
 			if ($this->shouldMinify)
@@ -100,7 +116,7 @@ class HtmlView extends HttpView
 			}
 
 			return $buffer;
-		})();
+		})($path, $data);
 	}
 }
 
