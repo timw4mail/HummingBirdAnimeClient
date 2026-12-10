@@ -31,15 +31,7 @@
 
 		<?php if ($item['rewatched'] > 0): ?>
 			<div class="row">
-				<?php if ($item['rewatched'] == 1): ?>
-					<div>Rewatched once</div>
-				<?php elseif ($item['rewatched'] == 2): ?>
-					<div>Rewatched twice</div>
-				<?php elseif ($item['rewatched'] == 3): ?>
-					<div>Rewatched thrice</div>
-				<?php else: ?>
-					<div>Rewatched <?= $item['rewatched'] ?> times</div>
-				<?php endif ?>
+				<div>Rewatched <?= $_->formatReconsumeCount((int) $item['rewatched']) ?></div>
 			</div>
 		<?php endif ?>
 

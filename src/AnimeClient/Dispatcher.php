@@ -252,6 +252,11 @@ final class Dispatcher extends RoutingBase
 			$path = (string) StringType::from($rawClassName)->dasherize();
 			$className = trim($defaultNamespace . '\\' . $rawClassName, '\\');
 
+			if (class_exists($className) && new \ReflectionClass($className)->isAbstract())
+			{
+				continue;
+			}
+
 			$controllers[$path] = $className;
 		}
 

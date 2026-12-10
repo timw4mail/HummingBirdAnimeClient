@@ -16,21 +16,18 @@ namespace Aviat\AnimeClient\Controller;
 
 use Aviat\AnimeClient\API\Kitsu\Transformer\MangaListTransformer;
 use Aviat\AnimeClient\API\Mapping\MangaReadingStatus;
-use Aviat\AnimeClient\Controller as BaseController;
 use Aviat\AnimeClient\Model\Manga as MangaModel;
-use Aviat\AnimeClient\Types\FormItem;
 use Aviat\Ion\Attribute\Controller;
 use Aviat\Ion\Attribute\Route;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
-use Aviat\Ion\Json;
 
 /**
  * Controller for manga list
  */
 #[Controller('manga')]
-final class Manga extends BaseController
+final class Manga extends AbstractMediaController
 {
 	/**
 	 * The manga model
@@ -55,10 +52,22 @@ final class Manga extends BaseController
 		]);
 	}
 
+	#[\Override]
+	protected function mediaType(): string
+	{
+		return 'manga';
+	}
+
+	#[\Override]
+	protected function mediaModel(): MangaModel
+	{
+		return $this->model;
+	}
+
 	/**
 	 * Get a section of the manga list
 	 */
-	#[Route('manga.list', '/list/{status}{/view}')]
+	#[Route('manga.list', '/manga/{status}{/view}')]
 	public function index(string $status = 'all', null|string $view = ''): void
 	{
 		if (! in_array(
@@ -95,7 +104,7 @@ final class Manga extends BaseController
 			? [$statusTitle => $this->model->getList($statusTitle)]
 			: $this->model->getList('All');
 
-		$this->outputHTML('manga/' . ($view_map[$view] ?? 'cover'), [
+		$this->outputHTML('manga/' . ($view_map[$view ?? ''] ?? 'cover'), [
 			'title' => $title,
 			'sections' => $data,
 		]);
@@ -125,37 +134,10 @@ final class Manga extends BaseController
 	/**
 	 * Add a manga to the list
 	 */
-	#[Route('manage.add.post', '/manga/add', Route::POST)]
+	#[Route('manga.add.post', '/manga/add', Route::POST)]
 	public function add(): void
 	{
-		$this->checkAuth();
-
-		$data = (array) $this->request->getParsedBody();
-		if (($data['mal_id'] ?? null) === null)
-		{
-			unset($data['mal_id']);
-		}
-
-		if (! array_key_exists('id', $data))
-		{
-			$this->redirect('manga/add', 303);
-
-			return;
-		}
-
-		$result = $this->model->createItem($data);
-
-		if ($result)
-		{
-			$this->setFlashMessage('Added new manga to list', 'success');
-			$this->cache->clear();
-		}
-		else
-		{
-			$this->setFlashMessage('Failed to add new manga to list.', 'error');
-		}
-
-		$this->sessionRedirect();
+		$this->handleAdd();
 	}
 
 	/**
@@ -202,45 +184,16 @@ final class Manga extends BaseController
 	#[Route('manga.search', '/manga/search')]
 	public function search(): void
 	{
-		$queryParams = $this->request->getQueryParams();
-		$query = (string) ($queryParams['query'] ?? '');
-		if ($query === '')
-		{
-			$this->outputJSON([], 200);
-
-			return;
-		}
-
-		$this->outputJSON($this->model->search($query), 200);
+		$this->handleSearch();
 	}
 
 	/**
-	 * Update an manga item via a form submission
+	 * Update a manga item via a form submission
 	 */
-	#[Route('manga.update.post', '/manga/update', Route::POST)]
+	#[Route('manga.update.post', '/manga/update_form', Route::POST)]
 	public function formUpdate(): void
 	{
-		$this->checkAuth();
-
-		$data = (array) $this->request->getParsedBody();
-
-		// Do some minor data manipulation for
-		// large form-based updates
-		$transformer = new MangaListTransformer();
-		$post_data = $transformer->untransform($data);
-		$full_result = $this->model->updateItem(FormItem::from($post_data));
-
-		if ($full_result['statusCode'] === 200)
-		{
-			$this->setFlashMessage('Successfully updated manga.', 'success');
-			$this->cache->clear();
-		}
-		else
-		{
-			$this->setFlashMessage('Failed to update manga.', 'error');
-		}
-
-		$this->sessionRedirect();
+		$this->handleFormUpdate(new MangaListTransformer());
 	}
 
 	/**
@@ -249,93 +202,25 @@ final class Manga extends BaseController
 	#[Route('manga.increment', '/manga/increment', Route::POST)]
 	public function increment(): void
 	{
-		$this->checkAuth();
-
-		$contentType = $this->request->getHeaderLine('content-type');
-		if (str_contains($contentType, 'application/json'))
-		{
-			try
-			{
-				$data = Json::decode((string) $this->request->getBody());
-			}
-			catch (\Aviat\Ion\JsonException)
-			{
-				$this->outputJSON(['error' => 'Invalid JSON payload'], 400);
-
-				return;
-			}
-		}
-		else
-		{
-			$data = (array) $this->request->getParsedBody();
-		}
-
-		if (! is_array($data) || $data === [])
-		{
-			$this->outputJSON(['error' => 'Empty request payload'], 400);
-
-			return;
-		}
-
-		$res = $this->model->incrementItem(FormItem::from($data));
-		$body = $res['body'];
-		$statusCode = $res['statusCode'];
-
-		if ($statusCode === 200)
-		{
-			$this->cache->clear();
-		}
-
-		$this->outputJSON($body, $statusCode);
+		$this->handleIncrement();
 	}
 
 	/**
-	 * Remove an manga from the list
+	 * Remove a manga from the list
 	 */
 	#[Route('manga.delete', '/manga/delete', Route::POST)]
 	public function delete(): void
 	{
-		$this->checkAuth();
-
-		$body = (array) $this->request->getParsedBody();
-		$response = $this->model->deleteItem(FormItem::from($body));
-
-		if ($response)
-		{
-			$this->setFlashMessage('Successfully deleted manga.', 'success');
-			$this->cache->clear();
-		}
-		else
-		{
-			$this->setFlashMessage('Failed to delete manga.', 'error');
-		}
-
-		$this->sessionRedirect();
+		$this->handleDelete();
 	}
 
 	/**
-	 * View details of an manga
+	 * View details of a manga
 	 */
 	#[Route('manga.details', '/manga/details/{id}')]
 	public function details(string $id): void
 	{
-		$data = $this->model->getManga($id);
-		if ($data->isEmpty())
-		{
-			$this->notFound(
-				$this->config->get('whose_list') . "'s Manga List &middot; Manga &middot; " . 'Manga not found',
-				'Manga Not Found',
-			);
-		}
-
-		$this->outputHTML('manga/details', [
-			'title' => $this->formatTitle(
-				$this->config->get('whose_list') . "'s Manga List",
-				'Manga',
-				$data['title'],
-			),
-			'data' => $data,
-		]);
+		$this->renderDetails(fn () => $this->model->getManga($id));
 	}
 
 	/**
@@ -344,24 +229,6 @@ final class Manga extends BaseController
 	#[Route('manga.random', '/manga/details/random')]
 	public function random(): void
 	{
-		$data = $this->model->getRandomManga();
-		if ($data->isEmpty())
-		{
-			$this->notFound(
-				$this->config->get('whose_list') . "'s Manga List &middot; Manga &middot; " . 'Manga not found',
-				'Manga Not Found',
-			);
-		}
-
-		$this->outputHTML('manga/details', [
-			'title' => $this->formatTitle(
-				$this->config->get('whose_list') . "'s Manga List",
-				'Manga',
-				$data['title'],
-			),
-			'data' => $data,
-		]);
+		$this->renderDetails(fn () => $this->model->getRandomManga());
 	}
 }
-
-// End of MangaController.php

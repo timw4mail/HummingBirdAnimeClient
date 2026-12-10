@@ -42,6 +42,10 @@ $base_routes = [
 	// ---------------------------------------------------------------------
 	// Anime List Routes
 	// ---------------------------------------------------------------------
+	'anime.search' => [
+		'path' => '/anime/search',
+		'action' => 'search',
+	],
 	'anime.add.get' => [
 		'path' => '/anime/add',
 		'action' => 'addForm',

@@ -16,29 +16,23 @@ namespace Aviat\AnimeClient\API\Kitsu;
 
 use Amp\Http\Client\Request;
 use Amp\Http\Client\Response;
-use Aviat\AnimeClient\API\APIRequestBuilder;
+use Aviat\AnimeClient\API\AbstractGraphQLRequestBuilder;
 use Aviat\AnimeClient\API\FailedResponseException;
 use Aviat\AnimeClient\Kitsu as K;
-use Aviat\Ion\Di\ContainerAware;
-use Aviat\Ion\Di\ContainerInterface;
-use Aviat\Ion\Json;
-use Aviat\Ion\JsonException;
-use LogicException;
-use Throwable;
 
 use function Aviat\AnimeClient\getResponse;
 
 use const Aviat\AnimeClient\SESSION_SEGMENT;
 use const Aviat\AnimeClient\USER_AGENT;
 
-final class RequestBuilder extends APIRequestBuilder
+/**
+ * Wrapper around Http\Client to make it easier to build Kitsu API requests
+ */
+class RequestBuilder extends AbstractGraphQLRequestBuilder
 {
-	use ContainerAware;
+	protected string $apiName = 'Kitsu';
 
-	/**
-	 * The base url for api requests
-	 */
-	protected string $baseUrl = K::GRAPHQL_ENDPOINT;
+	protected string $graphqlLogChannel = 'kitsu-graphql';
 
 	/**
 	 * Where to look for GraphQL request files
@@ -46,22 +40,25 @@ final class RequestBuilder extends APIRequestBuilder
 	protected string $filePath = __DIR__;
 
 	/**
+	 * The base url for api requests
+	 */
+	protected string $baseUrl = K::GRAPHQL_ENDPOINT;
+
+	/**
+	 * Valid HTTP request methods
+	 * @var list<string>
+	 */
+	protected array $validMethods = ['GET', 'POST', 'PATCH', 'DELETE'];
+
+	/**
 	 * HTTP headers to send with every request
 	 * @var array<string, string>
 	 */
 	protected array $defaultHeaders = [
+		'Accept' => 'application/json',
+		'Content-type' => 'application/json',
 		'User-Agent' => USER_AGENT,
-		'Accept' => 'application/vnd.api+json',
-		'Content-Type' => 'application/vnd.api+json',
-		'CLIENT_ID' => 'dd031b32d2f56c990b1425efe6c42ad847e7fe3ab46bf1299f05ecd856bdb7dd',
-		// @mago-expect lint:no-literal-password
-		'CLIENT_SECRET' => '54d7307928f63414defd96399fc31ba847961ceaecef3a5fd93144e960c0e151',
 	];
-
-	public function __construct(ContainerInterface $container)
-	{
-		$this->setContainer($container);
-	}
 
 	/**
 	 * Create a request object
@@ -103,27 +100,7 @@ final class RequestBuilder extends APIRequestBuilder
 			$request = $request->setAuth('bearer', $token);
 		}
 
-		if (array_key_exists('form_params', $options))
-		{
-			$request = $request->setFormFields($options['form_params']);
-		}
-
-		if (array_key_exists('query', $options))
-		{
-			$request = $request->setQuery($options['query']);
-		}
-
-		if (array_key_exists('body', $options))
-		{
-			$request = $request->setJsonBody($options['body']);
-		}
-
-		if (array_key_exists('headers', $options))
-		{
-			$request = $request->setHeaders($options['headers']);
-		}
-
-		return $request->getFullRequest();
+		return $this->applyRequestOptions($request, $options)->getFullRequest();
 	}
 
 	/**
@@ -135,9 +112,7 @@ final class RequestBuilder extends APIRequestBuilder
 	 */
 	public function runQuery(string $name, array $variables = []): array
 	{
-		$request = $this->queryRequest($name, $variables);
-
-		return $this->executeGraphQL($request, "query:{$name}");
+		return $this->executeGraphQL($this->queryRequest($name, $variables), "query:{$name}");
 	}
 
 	/**
@@ -149,96 +124,7 @@ final class RequestBuilder extends APIRequestBuilder
 	 */
 	public function mutate(string $name, array $variables = []): array
 	{
-		$request = $this->mutateRequest($name, $variables);
-
-		return $this->executeGraphQL($request, "mutation:{$name}");
-	}
-
-	/**
-	 * Execute a GraphQL request and validate HTTP status, JSON, and GraphQL errors
-	 *
-	 * @return array<string, mixed>
-	 * @throws FailedResponseException
-	 */
-	private function executeGraphQL(Request $request, string $operation): array
-	{
-		$logger = $this->container->getLogger('kitsu-graphql');
-
-		try
-		{
-			$response = getResponse($request);
-			$status = $response->getStatus();
-			$rawBody = $response->getBody()->buffer();
-		}
-		catch (Throwable $e)
-		{
-			$logger?->error('Kitsu GraphQL transport error', [
-				'operation' => $operation,
-				'exception' => $e->getMessage(),
-			]);
-
-			throw new FailedResponseException(
-				"Kitsu GraphQL {$operation} failed: {$e->getMessage()}",
-				0,
-				$e,
-			);
-		}
-
-		if ($status < 200 || $status >= 300)
-		{
-			$logger?->warning('Non-2xx response for Kitsu GraphQL call', [
-				'operation' => $operation,
-				'status' => $status,
-				'body' => mb_substr($rawBody, 0, 500),
-			]);
-
-			throw new FailedResponseException(
-				"Kitsu GraphQL {$operation} returned HTTP {$status}",
-				$status,
-			);
-		}
-
-		try
-		{
-			$decoded = Json::decode($rawBody);
-		}
-		catch (JsonException $e)
-		{
-			$logger?->error('Invalid JSON in Kitsu GraphQL response', [
-				'operation' => $operation,
-				'status' => $status,
-				'error' => $e->getMessage(),
-				'body' => mb_substr($rawBody, 0, 500),
-			]);
-
-			throw new FailedResponseException(
-				"Invalid JSON from Kitsu GraphQL {$operation}: {$e->getMessage()}",
-				$status,
-				$e,
-			);
-		}
-
-		if (! is_array($decoded))
-		{
-			throw new FailedResponseException(
-				"Unexpected non-object JSON from Kitsu GraphQL {$operation}",
-				$status,
-			);
-		}
-
-		if (isset($decoded['errors']) && is_array($decoded['errors']) && $decoded['errors'] !== [])
-		{
-			$logger?->warning('Kitsu GraphQL returned errors', [
-				'operation' => $operation,
-				'errors' => $decoded['errors'],
-			]);
-
-			$firstMsg = $decoded['errors'][0]['message'] ?? $decoded['errors'][0]['title'] ?? 'GraphQL error';
-
-			throw new FailedResponseException("Kitsu GraphQL {$operation} error: {$firstMsg}", $status);
-		}
-
-		return $decoded;
+		return $this->executeGraphQL($this->mutateRequest($name, $variables), "mutation:{$name}");
 	}
 
 	/**
@@ -267,13 +153,9 @@ final class RequestBuilder extends APIRequestBuilder
 	 */
 	public function queryRequest(string $name, array $variables = []): Request
 	{
-		$file = realpath("{$this->filePath}/Queries/{$name}.graphql");
-		if ($file === false || ! file_exists($file))
-		{
-			throw new LogicException('GraphQL query file does not exist.');
-		}
-
-		return $this->graphqlRequest($file, $variables);
+		return $this->setUpRequest('POST', $this->baseUrl, [
+			'body' => $this->loadGraphQLPayload('Queries', $name, $variables),
+		]);
 	}
 
 	/**
@@ -282,39 +164,8 @@ final class RequestBuilder extends APIRequestBuilder
 	 */
 	public function mutateRequest(string $name, array $variables = []): Request
 	{
-		$file = realpath("{$this->filePath}/Mutations/{$name}.graphql");
-		if ($file === false || ! file_exists($file))
-		{
-			throw new LogicException('GraphQL mutation file does not exist.');
-		}
-
-		return $this->graphqlRequest($file, $variables);
-	}
-
-	/**
-	 * @param string $file
-	 * @param array<string, mixed> $variables
-	 * @return Request
-	 */
-	private function graphqlRequest(string $file, array $variables = []): Request
-	{
-		$query = file_get_contents($file);
-		if ($query === false)
-		{
-			throw new LogicException("Unable to read GraphQL file: {$file}");
-		}
-
-		$body = [
-			'query' => $query,
-		];
-
-		if ($variables !== [])
-		{
-			$body['variables'] = $variables;
-		}
-
 		return $this->setUpRequest('POST', $this->baseUrl, [
-			'body' => $body,
+			'body' => $this->loadGraphQLPayload('Mutations', $name, $variables),
 		]);
 	}
 }

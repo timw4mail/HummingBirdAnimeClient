@@ -18,24 +18,20 @@ use Aura\Router\Exception\RouteNotFound;
 use Aviat\AnimeClient\API\Enum\AnimeWatchingStatus\Kitsu as KitsuWatchingStatus;
 use Aviat\AnimeClient\API\Kitsu\Transformer\AnimeListTransformer;
 use Aviat\AnimeClient\API\Mapping\AnimeWatchingStatus;
-use Aviat\AnimeClient\Controller as BaseController;
 use Aviat\AnimeClient\Model\Anime as AnimeModel;
-use Aviat\AnimeClient\Types\FormItem;
 use Aviat\Ion\Attribute\Controller;
 use Aviat\Ion\Attribute\Route;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
-use Aviat\Ion\Json;
 use InvalidArgumentException;
 use Throwable;
-use TypeError;
 
 /**
  * Controller for Anime-related pages
  */
 #[Controller('anime')]
-final class Anime extends BaseController
+final class Anime extends AbstractMediaController
 {
 	/**
 	 * The anime list model
@@ -61,17 +57,29 @@ final class Anime extends BaseController
 		]);
 	}
 
+	#[\Override]
+	protected function mediaType(): string
+	{
+		return 'anime';
+	}
+
+	#[\Override]
+	protected function mediaModel(): AnimeModel
+	{
+		return $this->model;
+	}
+
 	/**
 	 * Show a portion, or all of the anime list
 	 *
-	 * @param int|string $status - The section of the list
+	 * @param string $status - The section of the list
 	 * @param string|null $view - List or cover view
 	 * @throws InvalidArgumentException
 	 * @throws Throwable
 	 */
 	#[Route('anime.list', '/anime/{status}{/view}')]
 	public function index(
-		int|string $status = KitsuWatchingStatus::WATCHING,
+		string $status = KitsuWatchingStatus::WATCHING,
 		null|string $view = null,
 	): void {
 		if (! in_array(
@@ -147,35 +155,7 @@ final class Anime extends BaseController
 	#[Route('anime.add.post', '/anime/add', Route::POST)]
 	public function add(): void
 	{
-		$this->checkAuth();
-
-		$data = (array) $this->request->getParsedBody();
-
-		if (($data['mal_id'] ?? null) === null)
-		{
-			unset($data['mal_id']);
-		}
-
-		if (! array_key_exists('id', $data))
-		{
-			$this->redirect('anime/add', 303);
-
-			return;
-		}
-
-		$result = $this->model->createItem($data);
-
-		if ($result)
-		{
-			$this->setFlashMessage('Added new anime to list', 'success');
-			$this->cache->clear();
-		}
-		else
-		{
-			$this->setFlashMessage('Failed to add new anime to list', 'error');
-		}
-
-		$this->sessionRedirect();
+		$this->handleAdd();
 	}
 
 	/**
@@ -221,16 +201,7 @@ final class Anime extends BaseController
 	#[Route('anime.search', '/anime/search')]
 	public function search(): void
 	{
-		$queryParams = $this->request->getQueryParams();
-		$query = (string) ($queryParams['query'] ?? '');
-		if ($query === '')
-		{
-			$this->outputJSON([], 200);
-
-			return;
-		}
-
-		$this->outputJSON($this->model->search($query), 200);
+		$this->handleSearch();
 	}
 
 	/**
@@ -241,27 +212,7 @@ final class Anime extends BaseController
 	#[Route('anime.update.post', '/anime/update_form', Route::POST)]
 	public function formUpdate(): void
 	{
-		$this->checkAuth();
-
-		$data = (array) $this->request->getParsedBody();
-
-		// Do some minor data manipulation for
-		// large form-based updates
-		$transformer = new AnimeListTransformer();
-		$postData = $transformer->untransform($data);
-		$fullResult = $this->model->updateItem(FormItem::from($postData));
-
-		if ($fullResult['statusCode'] === 200)
-		{
-			$this->setFlashMessage('Successfully updated.', 'success');
-			$this->cache->clear();
-		}
-		else
-		{
-			$this->setFlashMessage('Failed to update anime.', 'error');
-		}
-
-		$this->sessionRedirect();
+		$this->handleFormUpdate(new AnimeListTransformer());
 	}
 
 	/**
@@ -272,42 +223,7 @@ final class Anime extends BaseController
 	#[Route('anime.increment', '/anime/increment', Route::POST)]
 	public function increment(): void
 	{
-		$this->checkAuth();
-
-		$contentType = $this->request->getHeaderLine('content-type');
-		if (str_contains($contentType, 'application/json'))
-		{
-			try
-			{
-				$data = Json::decode((string) $this->request->getBody());
-			}
-			catch (\Aviat\Ion\JsonException)
-			{
-				$this->outputJSON(['error' => 'Invalid JSON payload'], 400);
-
-				return;
-			}
-		}
-		else
-		{
-			$data = (array) $this->request->getParsedBody();
-		}
-
-		if (! is_array($data) || $data === [])
-		{
-			$this->outputJSON(['error' => 'Empty request payload'], 400);
-
-			return;
-		}
-
-		$response = $this->model->incrementItem(FormItem::from($data));
-
-		if ($response['statusCode'] === 200)
-		{
-			$this->cache->clear();
-		}
-
-		$this->outputJSON($response['body'], $response['statusCode']);
+		$this->handleIncrement();
 	}
 
 	/**
@@ -318,22 +234,7 @@ final class Anime extends BaseController
 	#[Route('anime.delete', '/anime/delete', Route::POST)]
 	public function delete(): void
 	{
-		$this->checkAuth();
-
-		$body = (array) $this->request->getParsedBody();
-		$response = $this->model->deleteItem(FormItem::from($body));
-
-		if ($response === true)
-		{
-			$this->setFlashMessage('Successfully deleted anime.', 'success');
-			$this->cache->clear();
-		}
-		else
-		{
-			$this->setFlashMessage('Failed to delete anime.', 'error');
-		}
-
-		$this->sessionRedirect();
+		$this->handleDelete();
 	}
 
 	/**
@@ -344,68 +245,12 @@ final class Anime extends BaseController
 	#[Route('anime.details', '/anime/details/{id}')]
 	public function details(string $id): void
 	{
-		try {
-			$data = $this->model->getAnime($id);
-
-			if ($data->isEmpty())
-			{
-				$this->notFound(
-					$this->config->get('whose_list')
-					. "'s Anime List &middot; Anime &middot; "
-					. 'Anime not found',
-					'Anime Not Found',
-				);
-			}
-
-			$this->outputHTML('anime/details', [
-				'title' => $this->formatTitle(
-					$this->config->get('whose_list') . "'s Anime List",
-					'Anime',
-					$data->title ?? '',
-				),
-				'data' => $data,
-			]);
-		}
-		catch (TypeError) {
-			$this->notFound(
-				$this->config->get('whose_list') . "'s Anime List &middot; Anime &middot; " . 'Anime not found',
-				'Anime Not Found',
-			);
-		}
+		$this->renderDetails(fn () => $this->model->getAnime($id));
 	}
 
 	#[Route('anime.random', '/anime/details/random')]
 	public function random(): void
 	{
-		try {
-			$data = $this->model->getRandomAnime();
-
-			if ($data->isEmpty())
-			{
-				$this->notFound(
-					$this->config->get('whose_list')
-					. "'s Anime List &middot; Anime &middot; "
-					. 'Anime not found',
-					'Anime Not Found',
-				);
-			}
-
-			$this->outputHTML('anime/details', [
-				'title' => $this->formatTitle(
-					$this->config->get('whose_list') . "'s Anime List",
-					'Anime',
-					$data->title ?? '',
-				),
-				'data' => $data,
-			]);
-		}
-		catch (TypeError) {
-			$this->notFound(
-				$this->config->get('whose_list') . "'s Anime List &middot; Anime &middot; " . 'Anime not found',
-				'Anime Not Found',
-			);
-		}
+		$this->renderDetails(fn () => $this->model->getRandomAnime());
 	}
 }
-
-// End of AnimeController.php

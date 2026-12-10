@@ -68,22 +68,6 @@ class RenderHelper
 	 */
 	private UrlGenerator $urlGenerator;
 
-	/**
-	 * Routes that don't require a second navigation level
-	 * @var list<string>
-	 */
-	private static array $formPages = [
-		'edit',
-		'add',
-		'update',
-		'update_form',
-		'login',
-		'logout',
-		'details',
-		'character',
-		'me',
-	];
-
 	public function __construct(ContainerInterface $container)
 	{
 		$this->setContainer($container);
@@ -156,15 +140,23 @@ class RenderHelper
 	}
 
 	/**
+	 * Format a re-watch/re-read count into a human-readable string
+	 */
+	public function formatReconsumeCount(int $count): string
+	{
+		return match ($count) {
+			1 => 'once',
+			2 => 'twice',
+			3 => 'thrice',
+			default => "{$count} times",
+		};
+	}
+
+	/**
 	 * Determine whether to show the sub-menu
 	 */
 	public function isViewPage(): bool
 	{
-		$url = $this->request->getUri();
-		$pageSegments = explode('/', (string) $url);
-
-		$intersect = array_intersect($pageSegments, self::$formPages);
-
-		return $intersect === [];
+		return $this->container->get('util')->isViewPage();
 	}
 }
