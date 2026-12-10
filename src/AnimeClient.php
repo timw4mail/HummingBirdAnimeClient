@@ -261,8 +261,6 @@ function createPlaceholderImage(
 	$savedPng = $img->savePng($path . '/placeholder.png');
 	$savedWebp = $img->saveWebp($path . '/placeholder.webp');
 
-	$img->cleanup();
-
 	return $savedPng && $savedWebp;
 }
 

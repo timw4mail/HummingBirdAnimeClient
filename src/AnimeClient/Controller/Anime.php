@@ -88,6 +88,8 @@ final class Anime extends BaseController
 		))
 		{
 			$this->errorPage(404, 'Not Found', 'Page not found');
+
+			return;
 		}
 
 		$title = array_key_exists($status, AnimeWatchingStatus::ROUTE_TO_TITLE)
@@ -157,6 +159,8 @@ final class Anime extends BaseController
 		if (! array_key_exists('id', $data))
 		{
 			$this->redirect('anime/add', 303);
+
+			return;
 		}
 
 		$result = $this->model->createItem($data);
@@ -218,7 +222,14 @@ final class Anime extends BaseController
 	public function search(): void
 	{
 		$queryParams = $this->request->getQueryParams();
-		$query = $queryParams['query'];
+		$query = (string) ($queryParams['query'] ?? '');
+		if ($query === '')
+		{
+			$this->outputJSON([], 200);
+
+			return;
+		}
+
 		$this->outputJSON($this->model->search($query), 200);
 	}
 
@@ -263,20 +274,39 @@ final class Anime extends BaseController
 	{
 		$this->checkAuth();
 
-		$data = str_contains($this->request->getHeader('content-type')[0], 'application/json')
-			? Json::decode((string) $this->request->getBody())
-			: (array) $this->request->getParsedBody();
-
-		if ($data === '' || $data === [] || $data === null)
+		$contentType = $this->request->getHeaderLine('content-type');
+		if (str_contains($contentType, 'application/json'))
 		{
-			$this->errorPage(400, 'Bad Request', '');
+			try
+			{
+				$data = Json::decode((string) $this->request->getBody());
+			}
+			catch (\Aviat\Ion\JsonException)
+			{
+				$this->outputJSON(['error' => 'Invalid JSON payload'], 400);
 
-			exit();
+				return;
+			}
+		}
+		else
+		{
+			$data = (array) $this->request->getParsedBody();
+		}
+
+		if (! is_array($data) || $data === [])
+		{
+			$this->outputJSON(['error' => 'Empty request payload'], 400);
+
+			return;
 		}
 
 		$response = $this->model->incrementItem(FormItem::from($data));
 
-		$this->cache->clear();
+		if ($response['statusCode'] === 200)
+		{
+			$this->cache->clear();
+		}
+
 		$this->outputJSON($response['body'], $response['statusCode']);
 	}
 

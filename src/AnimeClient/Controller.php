@@ -151,8 +151,10 @@ class Controller
 		}
 
 		$util = $this->container->get('util');
-		$doubleFormPage = $serverParams['HTTP_REFERER'] === $this->request->getUri();
-		$isLoginPage = str_contains($serverParams['HTTP_REFERER'], 'login');
+		$referer = (string) $serverParams['HTTP_REFERER'];
+		$currentUri = (string) $this->request->getUri();
+		$doubleFormPage = $referer === $currentUri;
+		$isLoginPage = str_contains($referer, 'login');
 
 		// Don't attempt to set the redirect url if
 		// the page is one of the form type pages,
@@ -165,15 +167,20 @@ class Controller
 		if (null === $url)
 		{
 			$url = $util->isViewPage()
-				? (string) $this->request->getUri()
-				: $serverParams['HTTP_REFERER'];
+				? $currentUri
+				: $referer;
+		}
+
+		if (! $this->isSameOriginUrl($url))
+		{
+			return;
 		}
 
 		$this->session->set('redirect_url', $url);
 	}
 
 	/**
-	 * Redirect to the url previously set in the  session
+	 * Redirect to the url previously set in the session
 	 *
 	 * If one is not set, redirect to default url
 	 *
@@ -182,23 +189,49 @@ class Controller
 	public function sessionRedirect(): void
 	{
 		$target = $this->session->get('redirect_url') ?? '/';
+		if (! is_string($target) || ! $this->isSameOriginUrl($target))
+		{
+			$target = '/';
+		}
 
 		$this->redirect($target, 303);
 		$this->session->set('redirect_url', null);
 	}
 
 	/**
-	 * Check if the current user is authenticated, else error and exit
+	 * Ensure a redirect target is relative or matches the current request host
+	 */
+	private function isSameOriginUrl(string $url): bool
+	{
+		if ($url === '' || str_starts_with($url, '//'))
+		{
+			return false;
+		}
+
+		if (str_starts_with($url, '/'))
+		{
+			return true;
+		}
+
+		$targetHost = parse_url($url, PHP_URL_HOST);
+		$currentHost = $this->request->getUri()->getHost()
+			?: ($this->request->getServerParams()['HTTP_HOST'] ?? '');
+		// Strip port from HTTP_HOST if present
+		$currentHost = explode(':', (string) $currentHost)[0];
+
+		return is_string($targetHost) && $currentHost !== '' && strcasecmp($targetHost, $currentHost) === 0;
+	}
+
+	/**
+	 * Check if the current user is authenticated, else halt with 403
+	 *
+	 * @throws UnauthorizedException
 	 */
 	protected function checkAuth(): void
 	{
 		if (! $this->auth->isAuthenticated())
 		{
-			$this->errorPage(
-				403,
-				'Forbidden',
-				'You must <a href="/login">log in</a> to perform this action.',
-			);
+			throw new UnauthorizedException('You must log in to perform this action.', 403);
 		}
 	}
 

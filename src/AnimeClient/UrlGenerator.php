@@ -39,7 +39,7 @@ class UrlGenerator extends RoutingBase
 	{
 		parent::__construct($container);
 
-		$this->host = $container->get('request')->getServerParams()['HTTP_HOST'];
+		$this->host = (string) ($container->get('request')->getServerParams()['HTTP_HOST'] ?? '');
 	}
 
 	/**

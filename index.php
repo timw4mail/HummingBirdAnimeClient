@@ -23,9 +23,10 @@ setlocale(LC_CTYPE, 'en_US');
 // Load composer autoloader
 require_once __DIR__ . '/vendor/autoload.php';
 
-Debugger::$strictMode = E_ALL &~ E_DEPRECATED;
-Debugger::$showBar = FALSE;
-Debugger::enable(Debugger::DEVELOPMENT, __DIR__ . '/app/logs');
+Debugger::$strictMode = E_ALL & ~E_DEPRECATED;
+Debugger::$showBar = false;
+$isDev = getenv('APP_ENV') === 'development' || getenv('APP_DEBUG') === '1';
+Debugger::enable($isDev ? Debugger::DEVELOPMENT : Debugger::PRODUCTION, __DIR__ . '/app/logs');
 
 // Define base directories
 $APP_DIR = _dir(__DIR__, 'app');

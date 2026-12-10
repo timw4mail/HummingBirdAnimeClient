@@ -55,17 +55,14 @@ final class History extends BaseController
 	#[Route('history', '/history/{type}')]
 	public function index(string $type = 'anime'): void
 	{
-		if (method_exists($this, $type))
-		{
-			$this->{$type}();
-
-			return;
-		}
-
-		$this->notFound(
-			$this->config->get('whose_list') . "'s List &middot; History &middot; " . 'History Not Found',
-			'History Not Found',
-		);
+		match ($type) {
+			'anime' => $this->anime(),
+			'manga' => $this->manga(),
+			default => $this->notFound(
+				$this->config->get('whose_list') . "'s List &middot; History &middot; " . 'History Not Found',
+				'History Not Found',
+			),
+		};
 	}
 
 	private function anime(): void

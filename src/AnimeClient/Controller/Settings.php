@@ -143,8 +143,8 @@ final class Settings extends BaseController
 		// Update the override config file
 		$anilistSettings = [
 			'access_token' => $authData['access_token'],
-			'access_token_expires' => time() - 10 + $authData['expires_in'],
-			'refresh_token' => $authData['refresh_token'],
+			'access_token_expires' => time() - 10 + (int) ($authData['expires_in'] ?? 0),
+			'refresh_token' => $authData['refresh_token'] ?? '',
 		];
 
 		$newSettings = $settings;

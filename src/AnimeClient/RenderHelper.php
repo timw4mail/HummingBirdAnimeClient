@@ -148,6 +148,14 @@ class RenderHelper
 	}
 
 	/**
+	 * Escape a value for safe HTML output
+	 */
+	public function e(mixed $value): string
+	{
+		return $this->escape->html((string) ($value ?? ''));
+	}
+
+	/**
 	 * Determine whether to show the sub-menu
 	 */
 	public function isViewPage(): bool

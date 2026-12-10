@@ -98,8 +98,9 @@ final class Misc extends BaseController
 	public function loginAction(): void
 	{
 		$post = (array) $this->request->getParsedBody();
+		$password = $post['password'] ?? '';
 
-		if ($this->auth->authenticate($post['password']))
+		if (is_string($password) && $password !== '' && $this->auth->authenticate($password))
 		{
 			$this->sessionRedirect();
 

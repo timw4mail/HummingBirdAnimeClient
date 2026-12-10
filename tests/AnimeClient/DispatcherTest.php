@@ -356,10 +356,11 @@ final class DispatcherTest extends AnimeClientTestCase
 		$dispatcherFriend->matcher = $matcher;
 		$dispatcherFriend->container = $this->container;
 
-		$this->expectException(\RuntimeException::class);
-		$this->expectExceptionMessage('Bypass exit');
-
+		ob_start();
 		$this->router->__invoke();
+		ob_get_clean();
+
+		$this->assertTrue(\Aviat\AnimeClient\Tests\MockInvokeController::$notFoundCalled);
 	}
 
 	public function testGetErrorParamsNotFound(): void
@@ -386,10 +387,12 @@ final class DispatcherTest extends AnimeClientTestCase
 		$model = $this->createMock(\Aviat\AnimeClient\API\Kitsu\Model::class);
 		$this->container->setInstance('kitsu-model', $model);
 
-		$this->expectException(\RuntimeException::class);
-		$this->expectExceptionMessage('Bypass exit');
-
+		\Aviat\AnimeClient\Tests\MockInvokeController::$notFoundCalled = false;
+		ob_start();
 		$friend->call(\Aviat\AnimeClient\Tests\MockInvokeController::class, 'notFound', []);
+		ob_get_clean();
+
+		$this->assertTrue(\Aviat\AnimeClient\Tests\MockInvokeController::$notFoundCalled);
 	}
 
 	public function testGetRoute(): void
@@ -517,6 +520,28 @@ final class DispatcherTest extends AnimeClientTestCase
 		$this->assertEquals('123', $parsed['params']['id']);
 	}
 
+	public function testCallUnauthorizedException(): void
+	{
+		$this->doSetUp([], '/', 'localhost');
+
+		$friend = new \Aviat\Ion\Friend($this->router);
+		$friend->container = $this->container;
+
+		$defaultController = $this->createMock(\Aviat\AnimeClient\Controller\Misc::class);
+		$defaultController
+			->expects($this->once())
+			->method('errorPage')
+			->with(403, 'Forbidden', $this->stringContains('log in'));
+
+		$this->container->set(\Aviat\AnimeClient\DEFAULT_CONTROLLER, static fn () => $defaultController);
+		$this->container->setSimple(
+			\Aviat\AnimeClient\Tests\MockErrorController::class,
+			\Aviat\AnimeClient\Tests\MockErrorController::class,
+		);
+
+		$friend->call(\Aviat\AnimeClient\Tests\MockErrorController::class, 'throwUnauthorized', []);
+	}
+
 	public function testProcessRouteMissingController(): void
 	{
 		$this->expectException(\LogicException::class);
@@ -539,6 +564,11 @@ class MockErrorController extends \Aviat\AnimeClient\Controller\Misc
 		throw new \Aviat\AnimeClient\API\FailedResponseException();
 	}
 
+	public function throwUnauthorized(): void
+	{
+		throw new \Aviat\AnimeClient\UnauthorizedException('Forbidden', 403);
+	}
+
 	public function notFound(
 		string $title = 'Sorry, page not found',
 		string $message = 'Page Not Found',
@@ -551,6 +581,8 @@ class MockInvokeController extends \Aviat\AnimeClient\Controller\Misc
 {
 	public bool $redirected = false;
 
+	public static bool $notFoundCalled = false;
+
 	#[\Override]
 	public function redirectToDefaultRoute(): void
 	{
@@ -562,6 +594,7 @@ class MockInvokeController extends \Aviat\AnimeClient\Controller\Misc
 		string $title = 'Sorry, page not found',
 		string $message = 'Page Not Found',
 	): never {
+		self::$notFoundCalled = true;
 		throw new \RuntimeException('Bypass exit');
 	}
 }

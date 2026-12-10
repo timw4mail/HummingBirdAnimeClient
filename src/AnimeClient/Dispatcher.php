@@ -159,6 +159,15 @@ final class Dispatcher extends RoutingBase
 		if (! str_contains($controllerName, '\\'))
 		{
 			$map = $this->getControllerList();
+			if (! array_key_exists($controllerName, $map))
+			{
+				return [
+					'controller_name' => DEFAULT_CONTROLLER,
+					'action_method' => NOT_FOUND_METHOD,
+					'params' => [],
+				];
+			}
+
 			$controllerName = $map[$controllerName];
 		}
 
@@ -260,7 +269,8 @@ final class Dispatcher extends RoutingBase
 	{
 		$logger = $this->container->getLogger();
 
-		try {
+		try
+		{
 			$map = $this->getControllerList();
 			$containerKey = array_search($controllerName, $map, true) ?: $controllerName;
 
@@ -270,23 +280,71 @@ final class Dispatcher extends RoutingBase
 					? $this->container->get($controllerName)
 					: new $controllerName($this->container));
 
+			if (! method_exists($controller, $method))
+			{
+				$logger?->warning('Dispatcher - controller method not found', [
+					'controller' => $controllerName,
+					'method' => $method,
+				]);
+				$controller->errorPage(404, 'Not Found', 'The requested page could not be found.');
+
+				return;
+			}
+
 			// Run the appropriate controller method
 			$logger?->debug('Dispatcher - controller arguments', $params);
 
 			$params = array_values($params);
 			$controller->{$method}(...$params);
 		}
-		catch (FailedResponseException) {
-			$controllerName = DEFAULT_CONTROLLER;
-			$controller = $this->container->has($controllerName)
-				? $this->container->get($controllerName)
-				: new $controllerName($this->container);
-			$controller->errorPage(
+		catch (UnauthorizedException)
+		{
+			$this->getDefaultController()->errorPage(
+				403,
+				'Forbidden',
+				'You must <a href="/login">log in</a> to perform this action.',
+			);
+		}
+		catch (FailedResponseException $e)
+		{
+			$logger?->error('API request failed', [
+				'exception' => $e->getMessage(),
+				'code' => $e->getCode(),
+			]);
+
+			$this->getDefaultController()->errorPage(
 				500,
 				'API request timed out',
 				'Failed to retrieve data from API (╯°□°)╯︵ ┻━┻',
 			);
 		}
+		catch (\Throwable $e)
+		{
+			$logger?->error('Unhandled exception in controller dispatch', [
+				'controller' => $controllerName,
+				'method' => $method,
+				'exception' => $e->getMessage(),
+				'trace' => $e->getTraceAsString(),
+			]);
+
+			$this->getDefaultController()->errorPage(
+				500,
+				'Internal Server Error',
+				'An unexpected error occurred while processing your request.',
+			);
+		}
+	}
+
+	/**
+	 * Resolve or instantiate the default controller for rendering error pages
+	 */
+	private function getDefaultController(): Controller
+	{
+		$controllerName = DEFAULT_CONTROLLER;
+
+		return $this->container->has($controllerName)
+			? $this->container->get($controllerName)
+			: new $controllerName($this->container);
 	}
 
 	/**
@@ -360,13 +418,13 @@ final class Dispatcher extends RoutingBase
 
 		// Add routes
 		$routes = [];
+		$controllerMap = $this->getControllerList();
 
 		foreach ($this->routes as $name => &$route)
 		{
 			$path = $route['path'] ?? '';
 			unset($route['path']);
 
-			$controllerMap = $this->getControllerList();
 			$controllerClass = array_key_exists($routeType, $controllerMap)
 				? $controllerMap[$routeType]
 				: DEFAULT_CONTROLLER;
@@ -406,6 +464,8 @@ final class Dispatcher extends RoutingBase
 				->defaults($route)
 				->tokens($tokens);
 		}
+
+		unset($route);
 
 		return $routes;
 	}

@@ -75,6 +75,8 @@ final class Manga extends BaseController
 		))
 		{
 			$this->errorPage(404, 'Not Found', 'Page not found');
+
+			return;
 		}
 
 		$statusTitle = MangaReadingStatus::ROUTE_TO_TITLE[$status];
@@ -129,14 +131,16 @@ final class Manga extends BaseController
 		$this->checkAuth();
 
 		$data = (array) $this->request->getParsedBody();
+		if (($data['mal_id'] ?? null) === null)
+		{
+			unset($data['mal_id']);
+		}
+
 		if (! array_key_exists('id', $data))
 		{
 			$this->redirect('manga/add', 303);
-		}
 
-		if (! array_key_exists('mal_id', $data))
-		{
-			unset($data['mal_id']);
+			return;
 		}
 
 		$result = $this->model->createItem($data);
@@ -148,7 +152,7 @@ final class Manga extends BaseController
 		}
 		else
 		{
-			$this->setFlashMessage('Failed to add new manga to list:' . print_r($data, true), 'error');
+			$this->setFlashMessage('Failed to add new manga to list.', 'error');
 		}
 
 		$this->sessionRedirect();
@@ -199,7 +203,14 @@ final class Manga extends BaseController
 	public function search(): void
 	{
 		$queryParams = $this->request->getQueryParams();
-		$query = $queryParams['query'];
+		$query = (string) ($queryParams['query'] ?? '');
+		if ($query === '')
+		{
+			$this->outputJSON([], 200);
+
+			return;
+		}
+
 		$this->outputJSON($this->model->search($query), 200);
 	}
 
@@ -240,20 +251,41 @@ final class Manga extends BaseController
 	{
 		$this->checkAuth();
 
-		if (str_contains($this->request->getHeader('content-type')[0], 'application/json'))
+		$contentType = $this->request->getHeaderLine('content-type');
+		if (str_contains($contentType, 'application/json'))
 		{
-			$data = Json::decode((string) $this->request->getBody());
+			try
+			{
+				$data = Json::decode((string) $this->request->getBody());
+			}
+			catch (\Aviat\Ion\JsonException)
+			{
+				$this->outputJSON(['error' => 'Invalid JSON payload'], 400);
+
+				return;
+			}
 		}
 		else
 		{
-			$data = $this->request->getParsedBody();
+			$data = (array) $this->request->getParsedBody();
+		}
+
+		if (! is_array($data) || $data === [])
+		{
+			$this->outputJSON(['error' => 'Empty request payload'], 400);
+
+			return;
 		}
 
 		$res = $this->model->incrementItem(FormItem::from($data));
 		$body = $res['body'];
 		$statusCode = $res['statusCode'];
 
-		$this->cache->clear();
+		if ($statusCode === 200)
+		{
+			$this->cache->clear();
+		}
+
 		$this->outputJSON($body, $statusCode);
 	}
 
