@@ -30,7 +30,16 @@ jobs:
             https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions
           chmod +x /usr/local/bin/install-php-extensions
           if [ "${{ matrix.php }}" = "8.6" ]; then
-            install-php-extensions gd intl zip krakjoe/pcov@develop @composer
+            apt-get install -yy --no-install-recommends build-essential autoconf
+            install-php-extensions gd intl zip @composer
+            git clone --depth 1 --branch develop https://github.com/krakjoe/pcov.git /tmp/pcov
+            cd /tmp/pcov
+            phpize
+            ./configure --enable-pcov
+            make -j"$(nproc)"
+            make install
+            docker-php-ext-enable pcov
+            rm -rf /tmp/pcov
           else
             install-php-extensions gd intl zip pcov @composer
           fi
