@@ -1,4 +1,16 @@
 <?php declare(strict_types=1);
+/**
+ * Hummingbird Anime List Client
+ *
+ * An API client for Kitsu to manage anime and manga watch lists
+ *
+ * PHP version 8.4
+ *
+ * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
+ * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
+ * @version     6
+ * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
+ */
 
 namespace Aviat\AnimeClient\Tests\Model;
 
@@ -117,6 +129,7 @@ final class MangaTest extends AnimeClientTestCase
 		$client = $this->createMock(\Amp\Http\Client\HttpClient::class);
 		$response = $this->createMock(\Amp\Http\Client\Response::class);
 		$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+		$response->method('getStatus')->willReturn(200);
 		$response->method('getBody')->willReturn($body);
 		$client->method('request')->willReturn($response);
 		\Aviat\AnimeClient\getApiClient($client);
@@ -135,6 +148,7 @@ final class MangaTest extends AnimeClientTestCase
 		$client = $this->createMock(\Amp\Http\Client\HttpClient::class);
 		$response = $this->createMock(\Amp\Http\Client\Response::class);
 		$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+		$response->method('getStatus')->willReturn(200);
 		$response->method('getBody')->willReturn($body);
 		$client->method('request')->willReturn($response);
 		\Aviat\AnimeClient\getApiClient($client);
@@ -154,6 +168,7 @@ final class MangaTest extends AnimeClientTestCase
 		$client = $this->createMock(\Amp\Http\Client\HttpClient::class);
 		$response = $this->createMock(\Amp\Http\Client\Response::class);
 		$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+		$response->method('getStatus')->willReturn(200);
 		$response->method('getBody')->willReturn($body);
 		$client->method('request')->willReturn($response);
 		\Aviat\AnimeClient\getApiClient($client);
@@ -173,6 +188,7 @@ final class MangaTest extends AnimeClientTestCase
 		$client = $this->createMock(\Amp\Http\Client\HttpClient::class);
 		$response = $this->createMock(\Amp\Http\Client\Response::class);
 		$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+		$response->method('getStatus')->willReturn(200);
 		$response->method('getBody')->willReturn($body);
 		$client->method('request')->willReturn($response);
 		\Aviat\AnimeClient\getApiClient($client);

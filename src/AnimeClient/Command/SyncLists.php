@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -239,13 +239,15 @@ final class SyncLists extends BaseCommand
 		// This uses a static so I don't have to fetch this list twice for a count
 		if ($list[$type] === null)
 		{
-			try {
+			try
+			{
 				$list[$type] = $this->anilistModel->getSyncList(strtoupper($type));
 			}
-			catch (JsonException) {
-				$this->echoErrorBox('Anlist API exception. Can not sync.');
+			catch (Throwable $e)
+			{
+				$this->echoErrorBox("Anilist API exception: {$e->getMessage()}. Cannot sync.");
 
-				exit();
+				exit(1);
 			}
 		}
 
@@ -257,7 +259,7 @@ final class SyncLists extends BaseCommand
 	 */
 	private function fetchKitsu(MediaType $type): array
 	{
-		return $this->kitsuModel->getSyncList($type());
+		return $this->kitsuModel->getSyncList($type->value);
 	}
 
 	// ------------------------------------------------------------------------
@@ -288,7 +290,7 @@ final class SyncLists extends BaseCommand
 
 			foreach ($listItem['media']['mappings']['nodes'] as $mapping)
 			{
-				$uType = strtoupper($type());
+				$uType = strtoupper($type->value);
 				if ($mapping['externalSite'] === "MYANIMELIST_{$uType}")
 				{
 					$malId = $mapping['externalId'];
@@ -330,15 +332,24 @@ final class SyncLists extends BaseCommand
 	 */
 	private function transformAnilist(MediaType $type, array $data): array
 	{
-		$uType = ucfirst($type());
-		$className = "\\Aviat\\AnimeClient\\API\\Anilist\\Transformer\\{$uType}ListTransformer";
-		$transformer = new $className();
+		$transformer = match ($type)
+		{
+			MediaType::ANIME => new Anilist\Transformer\AnimeListTransformer(),
+			MediaType::MANGA => new Anilist\Transformer\MangaListTransformer(),
+			default => throw new \InvalidArgumentException("Unsupported media type: {$type->value}"),
+		};
 
 		$firstTransformed = [];
 
-		foreach ($data['data']['MediaListCollection']['lists'] as $list)
+		$lists = $data['data']['MediaListCollection']['lists'] ?? [];
+		if (! is_array($lists) || $lists === [])
 		{
-			$firstTransformed[] = $transformer->untransformCollection($list['entries']);
+			return [];
+		}
+
+		foreach ($lists as $list)
+		{
+			$firstTransformed[] = $transformer->untransformCollection($list['entries'] ?? []);
 		}
 
 		$transformed = array_merge_recursive(...$firstTransformed);
@@ -382,7 +393,7 @@ final class SyncLists extends BaseCommand
 			}
 
 			$data = $anilistList[$mid]['data'];
-			$data['id'] = $this->kitsuModel->getKitsuIdFromMALId((string) $mid, $type());
+			$data['id'] = $this->kitsuModel->getKitsuIdFromMALId((string) $mid, $type->value);
 			$data['type'] = $type;
 
 			$itemsToAddToKitsu[] = $data;
@@ -403,12 +414,12 @@ final class SyncLists extends BaseCommand
 					continue;
 				}
 
-				if (in_array(Enum\API::KITSU, $item['updateType'], true))
+				if (in_array(Enum\API::KITSU->value, $item['updateType'], true))
 				{
 					$kitsuUpdateItems[] = $item['data'];
 				}
 
-				if (in_array(Enum\API::ANILIST, $item['updateType'], true))
+				if (in_array(Enum\API::ANILIST->value, $item['updateType'], true))
 				{
 					$anilistUpdateItems[] = $item['data'];
 				}
@@ -554,7 +565,7 @@ final class SyncLists extends BaseCommand
 
 				if ((int) $anilistItem['data']['progress'] !== 0)
 				{
-					$update['data']['progress'] = $kitsuItem['data']['progress'];
+					$update['data']['progress'] = $anilistItem['data']['progress'];
 				}
 
 				$return['updateType'][] = Enum\API::KITSU;
@@ -566,8 +577,7 @@ final class SyncLists extends BaseCommand
 		{
 			if (
 				$dateDiff === self::KITSU_GREATER
-				&& $kitsuItem['data']['rating'] !== 0
-				&& $kitsuItem['data']['ratingTwenty'] !== 0
+				&& ($kitsuItem['data']['rating'] ?? 0) !== 0
 			)
 			{
 				$update['data']['ratingTwenty'] = $kitsuItem['data']['rating'];
@@ -686,12 +696,13 @@ final class SyncLists extends BaseCommand
 	): void {
 		$requester = new ParallelAPIRequest();
 
-		foreach ($itemsToUpdate as $item)
+		foreach ($itemsToUpdate as $key => $item)
 		{
 			if ($action === SyncAction::UPDATE)
 			{
 				$requester->addRequest(
 					$this->kitsuModel->updateListItem(FormItem::from($item)),
+					$key,
 				);
 			}
 			elseif ($action === SyncAction::CREATE)
@@ -704,19 +715,42 @@ final class SyncLists extends BaseCommand
 					continue;
 				}
 
-				$requester->addRequest($maybeRequest);
+				$requester->addRequest($maybeRequest, $key);
 			}
 		}
 
-		$responses = $requester->makeRequests();
+		$responses = $requester->makeSettledRequests();
 
-		foreach ($responses as $key => $response)
+		foreach ($responses as $key => $result)
 		{
-			$responseData = Json::decode($response);
-
-			$id = $itemsToUpdate[$key]['id'];
+			$id = $itemsToUpdate[$key]['id'] ?? 'unknown';
 			$mal_id = $itemsToUpdate[$key]['mal_id'] ?? null;
-			if (! array_key_exists('errors', $responseData))
+
+			if ($result['error'] !== null || $result['status'] < 200 || $result['status'] >= 300)
+			{
+				$verb = $action === SyncAction::UPDATE ? SyncAction::UPDATE : SyncAction::CREATE;
+				$this->echoError(
+					"Failed to {$verb->value} Kitsu {$type->value} list item with id: {$id}, and mal_id: {$mal_id}",
+				);
+
+				continue;
+			}
+
+			try
+			{
+				$responseData = Json::decode($result['body']);
+			}
+			catch (JsonException)
+			{
+				$verb = $action === SyncAction::UPDATE ? SyncAction::UPDATE : SyncAction::CREATE;
+				$this->echoError(
+					"Invalid JSON response trying to {$verb->value} Kitsu {$type->value} list item with id: {$id}",
+				);
+
+				continue;
+			}
+
+			if (! is_array($responseData) || ! array_key_exists('errors', $responseData))
 			{
 				$verb = $action === SyncAction::UPDATE ? 'updated' : 'created';
 				$this->echoSuccess("Successfully {$verb} Kitsu {$type->value} list item with id: {$id}");
@@ -725,18 +759,14 @@ final class SyncLists extends BaseCommand
 			}
 
 			// Show a different message when you have an episode count mismatch
-			if ($responseData['errors'][0]['title'] !== null)
+			$errorTitle = $responseData['errors'][0]['title'] ?? null;
+			if ($errorTitle === 'cannot exceed length of media')
 			{
-				$errorTitle = $responseData['errors'][0]['title'];
+				$this->echoWarning(
+					"Skipped Kitsu {$type->value} {$id} due to episode count mismatch with other API",
+				);
 
-				if ($errorTitle === 'cannot exceed length of media')
-				{
-					$this->echoWarning(
-						"Skipped Kitsu {$type->value} {$id} due to episode count mismatch with other API",
-					);
-
-					continue;
-				}
+				continue;
 			}
 
 			$verb = $action === SyncAction::UPDATE ? SyncAction::UPDATE : SyncAction::CREATE;
@@ -759,14 +789,14 @@ final class SyncLists extends BaseCommand
 	): void {
 		$requester = new ParallelAPIRequest();
 
-		foreach ($itemsToUpdate as $item)
+		foreach ($itemsToUpdate as $key => $item)
 		{
 			if ($action === SyncAction::UPDATE)
 			{
-				$maybeRequest = $this->anilistModel->updateListItem(FormItem::from($item), $type());
+				$maybeRequest = $this->anilistModel->updateListItem(FormItem::from($item), $type->value);
 				if ($maybeRequest !== null)
 				{
-					$requester->addRequest($maybeRequest);
+					$requester->addRequest($maybeRequest, $key);
 				}
 
 				continue;
@@ -774,12 +804,14 @@ final class SyncLists extends BaseCommand
 
 			if ($action === SyncAction::CREATE)
 			{
-				try {
-					$requester->addRequest($this->anilistModel->createFullListItem($item, $type()));
+				try
+				{
+					$requester->addRequest($this->anilistModel->createFullListItem($item, $type->value), $key);
 				}
-				catch (MissingIdException) {
-					// Case where there's a MAL mapping from Kitsu, but no equivalent Anlist item
-					$id = $item['mal_id'];
+				catch (MissingIdException)
+				{
+					// Case where there's a MAL mapping from Kitsu, but no equivalent Anilist item
+					$id = $item['mal_id'] ?? 'unknown';
 					$this->echoWarning(
 						"Skipping Anilist {$type->value} with MAL id: {$id} due to missing mapping",
 					);
@@ -787,15 +819,33 @@ final class SyncLists extends BaseCommand
 			}
 		}
 
-		$responses = $requester->makeRequests();
+		$responses = $requester->makeSettledRequests();
 
-		foreach ($responses as $key => $response)
+		foreach ($responses as $key => $result)
 		{
-			$id = $itemsToUpdate[$key]['mal_id'];
+			$id = $itemsToUpdate[$key]['mal_id'] ?? 'unknown';
 
-			$responseData = Json::decode($response);
+			if ($result['error'] !== null || $result['status'] < 200 || $result['status'] >= 300)
+			{
+				$verb = $action === SyncAction::UPDATE ? SyncAction::UPDATE : SyncAction::CREATE;
+				$this->echoError("Failed to {$verb->value} Anilist {$type->value} list item with id: {$id}");
 
-			if (! array_key_exists('errors', $responseData))
+				continue;
+			}
+
+			try
+			{
+				$responseData = Json::decode($result['body']);
+			}
+			catch (JsonException)
+			{
+				$verb = $action === SyncAction::UPDATE ? SyncAction::UPDATE : SyncAction::CREATE;
+				$this->echoError("Invalid JSON trying to {$verb->value} Anilist {$type->value} list item with id: {$id}");
+
+				continue;
+			}
+
+			if (! is_array($responseData) || ! array_key_exists('errors', $responseData))
 			{
 				$verb = $action === SyncAction::UPDATE ? 'updated' : 'created';
 				$this->echoSuccess("Successfully {$verb} Anilist {$type->value} list item with id: {$id}");

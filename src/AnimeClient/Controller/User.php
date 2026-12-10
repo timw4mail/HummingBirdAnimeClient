@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -56,7 +56,9 @@ final class User extends BaseController
 	/**
 	 * Show the user profile page
 	 */
-	#[Route('user_info', '/user/{username}')]
+	#[Route('user_info', '/user/{username}', tokens: [
+		'username' => '.*?',
+	])]
 	public function about(string $username): void
 	{
 		$isMainUser = $username === 'me';
@@ -70,7 +72,7 @@ final class User extends BaseController
 			: $username;
 
 		$rawData = $this->kitsuModel->getUserData($username);
-		if ($rawData['data']['findProfileBySlug'] === null)
+		if (($rawData['data']['findProfileBySlug'] ?? null) === null)
 		{
 			$this->notFound('Sorry, user not found', "The user '{$username}' does not seem to exist.");
 		}

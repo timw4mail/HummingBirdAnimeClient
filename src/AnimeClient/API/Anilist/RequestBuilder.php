@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -17,21 +17,21 @@ namespace Aviat\AnimeClient\API\Anilist;
 use Amp\Http\Client\Request;
 use Amp\Http\Client\Response;
 use Aviat\AnimeClient\Anilist;
-use Aviat\AnimeClient\API\APIRequestBuilder;
-use Aviat\Ion\Di\ContainerAware;
-use Aviat\Ion\Di\ContainerInterface;
-use Aviat\Ion\Json;
-use LogicException;
+use Aviat\AnimeClient\API\AbstractGraphQLRequestBuilder;
+use Aviat\AnimeClient\API\FailedResponseException;
 use Throwable;
 
 use function Aviat\AnimeClient\getResponse;
-use function in_array;
 
 use const Aviat\AnimeClient\USER_AGENT;
 
-final class RequestBuilder extends APIRequestBuilder
+final class RequestBuilder extends AbstractGraphQLRequestBuilder
 {
-	use ContainerAware;
+	protected string $apiName = 'Anilist';
+
+	protected string $graphqlLogChannel = 'anilist-request';
+
+	protected string $filePath = __DIR__;
 
 	/**
 	 * The base url for api requests
@@ -50,15 +50,9 @@ final class RequestBuilder extends APIRequestBuilder
 	 */
 	protected array $defaultHeaders = [
 		'Accept' => 'application/json',
-		// 'Accept-Encoding' => 'gzip',
 		'Content-type' => 'application/json',
 		'User-Agent' => USER_AGENT,
 	];
-
-	public function __construct(ContainerInterface $container)
-	{
-		$this->setContainer($container);
-	}
 
 	/**
 	 * Create a request object
@@ -79,60 +73,22 @@ final class RequestBuilder extends APIRequestBuilder
 			$request = $request->setAuth('bearer', $anilistConfig['access_token']);
 		}
 
-		if (array_key_exists('form_params', $options))
-		{
-			$request = $request->setFormFields($options['form_params']);
-		}
-
-		if (array_key_exists('query', $options))
-		{
-			$request = $request->setQuery($options['query']);
-		}
-
-		if (array_key_exists('body', $options))
-		{
-			$request = $request->setJsonBody($options['body']);
-		}
-
-		if (array_key_exists('headers', $options))
-		{
-			$request = $request->setHeaders($options['headers']);
-		}
-
-		return $request->getFullRequest();
+		return $this->applyRequestOptions($request, $options)->getFullRequest();
 	}
 
 	/**
 	 * Run a GraphQL API query
 	 * @param array<string, mixed> $variables
 	 * @return array<string, mixed>
+	 * @throws FailedResponseException
 	 */
 	public function runQuery(string $name, array $variables = []): array
 	{
-		$file = __DIR__ . "/Queries/{$name}.graphql";
-		if (! file_exists($file))
-		{
-			throw new LogicException('GraphQL query file does not exist.');
-		}
-
-		$query = file_get_contents($file);
-		$body = [
-			'query' => $query,
-		];
-
-		if ($variables !== [])
-		{
-			$body['variables'] = [];
-
-			foreach ($variables as $key => $val)
-			{
-				$body['variables'][$key] = $val;
-			}
-		}
-
-		return $this->postRequest([
-			'body' => $body,
+		$request = $this->setUpRequest(Anilist::BASE_URL, [
+			'body' => $this->loadGraphQLPayload('Queries', $name, $variables),
 		]);
+
+		return $this->executeGraphQL($request, "query:{$name}");
 	}
 
 	/**
@@ -141,70 +97,19 @@ final class RequestBuilder extends APIRequestBuilder
 	 */
 	public function mutateRequest(string $name, array $variables = []): Request
 	{
-		$file = __DIR__ . "/Mutations/{$name}.graphql";
-		if (! file_exists($file))
-		{
-			throw new LogicException('GraphQL mutation file does not exist.');
-		}
-
-		$query = file_get_contents($file);
-
-		$body = [
-			'query' => $query,
-		];
-
-		if ($variables !== [])
-		{
-			$body['variables'] = [];
-
-			foreach ($variables as $key => $val)
-			{
-				$body['variables'][$key] = $val;
-			}
-		}
-
 		return $this->setUpRequest(Anilist::BASE_URL, [
-			'body' => $body,
+			'body' => $this->loadGraphQLPayload('Mutations', $name, $variables),
 		]);
 	}
 
 	/**
 	 * @param array<string, mixed> $variables
-	 * @throws Throwable
-	 * @return mixed[]
+	 * @throws FailedResponseException
+	 * @return array<string, mixed>
 	 */
 	public function mutate(string $name, array $variables = []): array
 	{
-		$request = $this->mutateRequest($name, $variables);
-		$response = $this->getResponseFromRequest($request);
-
-		return Json::decode($response->getBody()->buffer());
-	}
-
-	/**
-	 * Make a request
-	 * @param array<string, mixed> $options
-	 * @throws Throwable
-	 */
-	private function getResponse(string $url, array $options = []): Response
-	{
-		$logger = $this->container->getLogger('anilist-request');
-
-		$request = $this->setUpRequest($url, $options);
-		$response = getResponse($request);
-
-		if ($logger !== null)
-		{
-			$logger->debug('Anilist response', [
-				'status' => $response->getStatus(),
-				'reason' => $response->getReason(),
-				'body' => $response->getBody(),
-				'headers' => $response->getHeaders(),
-				'requestHeaders' => $request->getHeaders(),
-			]);
-		}
-
-		return $response;
+		return $this->executeGraphQL($this->mutateRequest($name, $variables), "mutation:{$name}");
 	}
 
 	/**
@@ -219,41 +124,10 @@ final class RequestBuilder extends APIRequestBuilder
 		$logger?->debug('Anilist response', [
 			'status' => $response->getStatus(),
 			'reason' => $response->getReason(),
-			'body' => $response->getBody(),
-			'headers' => $response->getHeaders(),
-			'requestHeaders' => $request->getHeaders(),
+			'headers' => self::sanitizeHeaders($response->getHeaders()),
+			'requestHeaders' => self::sanitizeHeaders($request->getHeaders()),
 		]);
 
 		return $response;
-	}
-
-	/**
-	 * Remove some boilerplate for post requests
-	 * @param array<string, mixed> $options
-	 * @return array<string, mixed>
-	 * @throws Throwable
-	 */
-	protected function postRequest(array $options = []): array
-	{
-		$response = $this->getResponse(Anilist::BASE_URL, $options);
-		$validResponseCodes = [200, 201];
-
-		$logger = $this->container->getLogger('anilist-request');
-		$logger?->debug('Anilist response', [
-			'status' => $response->getStatus(),
-			'reason' => $response->getReason(),
-			'body' => $response->getBody(),
-			'headers' => $response->getHeaders(),
-			//'requestHeaders' => $request->getHeaders(),
-		]);
-
-		if (! in_array($response->getStatus(), $validResponseCodes, true))
-		{
-			$logger?->warning('Non 200 response for POST api call', (array) $response->getBody());
-		}
-
-		$rawBody = $response->getBody()->buffer();
-
-		return Json::decode($rawBody);
 	}
 }

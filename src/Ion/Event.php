@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -22,7 +22,7 @@ use Aviat\Ion\Type\EventType;
 class Event
 {
 	/**
-	 * @var array<EventType, callable|list<callable>>
+	 * @var array<string, list<callable>>
 	 */
 	protected static array $eventMap = [];
 

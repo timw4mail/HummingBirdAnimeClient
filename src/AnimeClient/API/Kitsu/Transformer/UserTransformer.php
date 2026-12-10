@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -37,34 +37,43 @@ final class UserTransformer extends AbstractTransformer
 	{
 		$item = (array) $item;
 		$base = $item['data']['findProfileBySlug'] ?? [];
+		if (! is_array($base) || $base === [])
+		{
+			return User::from([]);
+		}
+
 		$favorites = $base['favorites']['nodes'] ?? [];
 		$stats = $base['stats'] ?? [];
 		$waifu = array_key_exists('waifu', $base) && $base['waifu'] !== null
 			? [
-				'label' => $base['waifuOrHusbando'],
+				'label' => $base['waifuOrHusbando'] ?? '',
 				'character' => $base['waifu'],
 			] : [];
+
+		$birthday = $base['birthday'] ?? null;
+		$createdAt = $base['createdAt'] ?? null;
 
 		return User::from([
 			'about' => $base['about'] ?? '',
 			'avatar' => $base['avatarImage']['original']['url'] ?? null,
-			'birthday' => $base['birthday'] !== null
-				? formatDate($base['birthday'])
+			'birthday' => is_string($birthday) && $birthday !== ''
+				? formatDate($birthday)
 				. ' ('
-				. friendlyTime(getDateDiff($base['birthday']), 'year')
+				. friendlyTime(getDateDiff($birthday), 'year')
 				. ')'
 				: null,
-			'joinDate' =>
-				formatDate($base['createdAt'])
+			'joinDate' => is_string($createdAt) && $createdAt !== ''
+				? formatDate($createdAt)
 					. ' ('
-					. friendlyTime(getDateDiff($base['createdAt']), 'day')
-					. ' ago)',
-			'gender' => $base['gender'],
-			'favorites' => $this->organizeFavorites($favorites),
-			'location' => $base['location'],
-			'name' => $base['name'],
-			'slug' => $base['slug'],
-			'stats' => $this->organizeStats($stats),
+					. friendlyTime(getDateDiff($createdAt), 'day')
+					. ' ago)'
+				: '',
+			'gender' => $base['gender'] ?? null,
+			'favorites' => $this->organizeFavorites(is_array($favorites) ? $favorites : []),
+			'location' => $base['location'] ?? null,
+			'name' => $base['name'] ?? '',
+			'slug' => $base['slug'] ?? '',
+			'stats' => $this->organizeStats(is_array($stats) ? $stats : []),
 			'waifu' => $waifu,
 			'website' => $base['siteLinks']['nodes'][0]['url'] ?? null,
 		]);
@@ -82,6 +91,11 @@ final class UserTransformer extends AbstractTransformer
 
 		foreach ($rawFavorites as $item)
 		{
+			if (! is_array($item) || ! is_array($item['item'] ?? null) || ! isset($item['item']['__typename']))
+			{
+				continue;
+			}
+
 			$type = strtolower($item['item']['__typename']);
 			$output[$type][$item['id']] = $item['item'];
 		}
@@ -98,20 +112,20 @@ final class UserTransformer extends AbstractTransformer
 		$animeStats = [];
 		$mangaStats = [];
 
-		if (array_key_exists('animeAmountConsumed', $stats))
+		if (is_array($stats['animeAmountConsumed'] ?? null))
 		{
 			$animeStats = [
-				'Time spent watching anime:' => friendlyTime($stats['animeAmountConsumed']['time']),
-				'Anime series watched:' => number_format($stats['animeAmountConsumed']['media']),
-				'Anime episodes watched:' => number_format($stats['animeAmountConsumed']['units']),
+				'Time spent watching anime:' => friendlyTime($stats['animeAmountConsumed']['time'] ?? 0),
+				'Anime series watched:' => number_format($stats['animeAmountConsumed']['media'] ?? 0),
+				'Anime episodes watched:' => number_format($stats['animeAmountConsumed']['units'] ?? 0),
 			];
 		}
 
-		if (array_key_exists('mangaAmountConsumed', $stats))
+		if (is_array($stats['mangaAmountConsumed'] ?? null))
 		{
 			$mangaStats = [
-				'Manga series read:' => number_format($stats['mangaAmountConsumed']['media']),
-				'Manga chapters read:' => number_format($stats['mangaAmountConsumed']['units']),
+				'Manga series read:' => number_format($stats['mangaAmountConsumed']['media'] ?? 0),
+				'Manga chapters read:' => number_format($stats['mangaAmountConsumed']['units'] ?? 0),
 			];
 		}
 

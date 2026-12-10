@@ -8,12 +8,13 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
 namespace Aviat\AnimeClient\Model;
 
+use Amp\Http\Client\Request;
 use Aviat\AnimeClient\API\Anilist;
 use Aviat\AnimeClient\API\Kitsu;
 use Aviat\AnimeClient\API\ParallelAPIRequest;
@@ -22,6 +23,7 @@ use Aviat\AnimeClient\Types\FormItem;
 use Aviat\AnimeClient\Types\MangaListItem;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Json;
+use Aviat\Ion\JsonException;
 use Throwable;
 
 /**
@@ -45,10 +47,16 @@ trait MediaTrait
 	protected Kitsu\Model $kitsuModel;
 
 	/**
+	 * Optional DI container for logging
+	 */
+	protected null|ContainerInterface $mediaContainer = null;
+
+	/**
 	 * Anime constructor.
 	 */
 	public function __construct(ContainerInterface $container)
 	{
+		$this->mediaContainer = $container;
 		$this->anilistModel = $container->get('anilist-model');
 		$this->kitsuModel = $container->get('kitsu-model');
 
@@ -92,28 +100,19 @@ trait MediaTrait
 	 */
 	public function createItem(array $data): bool
 	{
-		$requester = new ParallelAPIRequest();
 		$kitsuRequest = $this->kitsuModel->createListItem($data);
 		if ($kitsuRequest === null)
 		{
 			return false;
 		}
 
-		$requester->addRequest($kitsuRequest, 'kitsu');
+		$anilistRequest = $this->anilistEnabled
+			? $this->anilistModel->createListItem($data, strtoupper($this->type))
+			: null;
 
-		if ($this->anilistEnabled)
-		{
-			// If can't map MAL id, this will be null
-			$maybeRequest = $this->anilistModel->createListItem($data, strtoupper($this->type));
-			if ($maybeRequest !== null)
-			{
-				$requester->addRequest($maybeRequest, 'anilist');
-			}
-		}
+		$result = $this->executeDualMutation($kitsuRequest, $anilistRequest, 'create');
 
-		$results = $requester->makeRequests();
-
-		return $results !== [];
+		return $result['ok'];
 	}
 
 	/**
@@ -124,27 +123,17 @@ trait MediaTrait
 	 */
 	public function incrementItem(FormItem $data): array
 	{
-		$requester = new ParallelAPIRequest();
-		$requester->addRequest($this->kitsuModel->incrementListItem($data), 'kitsu');
+		$kitsuRequest = $this->kitsuModel->incrementListItem($data);
+		$anilistRequest = $this->anilistEnabled
+			? $this->anilistModel->incrementListItem($data, strtoupper($this->type))
+			: null;
 
-		if ($this->anilistEnabled)
-		{
-			// If can't map MAL id, this will be null
-			$maybeRequest = $this->anilistModel->incrementListItem($data, strtoupper($this->type));
-			if ($maybeRequest !== null)
-			{
-				$requester->addRequest($maybeRequest, 'anilist');
-			}
-		}
-
-		$results = $requester->makeRequests();
-
-		$body = Json::decode($results['kitsu']);
-		$statusCode = array_key_exists('error', $body) ? 400 : 200;
+		$result = $this->executeDualMutation($kitsuRequest, $anilistRequest, 'increment');
 
 		return [
-			'body' => Json::decode($results['kitsu']),
-			'statusCode' => $statusCode,
+			'body' => $result['body'],
+			'statusCode' => $result['statusCode'],
+			'anilistWarning' => $result['anilistWarning'],
 		];
 	}
 
@@ -156,27 +145,17 @@ trait MediaTrait
 	 */
 	public function updateItem(FormItem $data): array
 	{
-		$requester = new ParallelAPIRequest();
-		$requester->addRequest($this->kitsuModel->updateListItem($data), 'kitsu');
+		$kitsuRequest = $this->kitsuModel->updateListItem($data);
+		$anilistRequest = $this->anilistEnabled
+			? $this->anilistModel->updateListItem($data, strtoupper($this->type))
+			: null;
 
-		if ($this->anilistEnabled)
-		{
-			// If can't map MAL id, this will be null
-			$maybeRequest = $this->anilistModel->updateListItem($data, strtoupper($this->type));
-			if ($maybeRequest !== null)
-			{
-				$requester->addRequest($maybeRequest, 'anilist');
-			}
-		}
-
-		$results = $requester->makeRequests();
-
-		$body = Json::decode($results['kitsu']);
-		$statusCode = array_key_exists('errors', $body) ? 400 : 200;
+		$result = $this->executeDualMutation($kitsuRequest, $anilistRequest, 'update');
 
 		return [
-			'body' => Json::decode($results['kitsu']),
-			'statusCode' => $statusCode,
+			'body' => $result['body'],
+			'statusCode' => $result['statusCode'],
+			'anilistWarning' => $result['anilistWarning'],
 		];
 	}
 
@@ -187,21 +166,143 @@ trait MediaTrait
 	 */
 	public function deleteItem(FormItem $data): bool
 	{
-		$requester = new ParallelAPIRequest();
-		$requester->addRequest($this->kitsuModel->deleteItem($data), 'kitsu');
+		$kitsuRequest = $this->kitsuModel->deleteItem($data);
+		$anilistRequest = $this->anilistEnabled
+			? $this->anilistModel->deleteItem($data, strtoupper($this->type))
+			: null;
 
-		if ($this->anilistEnabled)
+		$result = $this->executeDualMutation($kitsuRequest, $anilistRequest, 'delete');
+
+		return $result['ok'];
+	}
+
+	/**
+	 * Execute Kitsu and optional AniList mutations in parallel with partial-success semantics:
+	 * Kitsu must succeed; AniList failure is logged and surfaced as a non-blocking warning.
+	 *
+	 * @return array{ok: bool, statusCode: int, body: array<string, mixed>, anilistWarning: null|string}
+	 */
+	private function executeDualMutation(
+		Request $kitsuRequest,
+		null|Request $anilistRequest,
+		string $operation,
+	): array {
+		$requester = new ParallelAPIRequest();
+		$requester->addRequest($kitsuRequest, 'kitsu');
+
+		if ($anilistRequest !== null)
 		{
-			// If can't map MAL id, this will be null
-			$maybeRequest = $this->anilistModel->deleteItem($data, strtoupper($this->type));
-			if ($maybeRequest !== null)
+			$requester->addRequest($anilistRequest, 'anilist');
+		}
+
+		$results = $requester->makeSettledRequests();
+		$logger = $this->mediaContainer?->getLogger();
+
+		$kitsuResult = $results['kitsu'] ?? ['status' => 0, 'body' => '', 'error' => 'Missing Kitsu response'];
+		$kitsuParsed = $this->parseMutationResult($kitsuResult);
+
+		$anilistWarning = null;
+		if (array_key_exists('anilist', $results))
+		{
+			$anilistParsed = $this->parseMutationResult($results['anilist']);
+			if (! $anilistParsed['ok'])
 			{
-				$requester->addRequest($maybeRequest, 'anilist');
+				$anilistWarning = "AniList {$operation} failed: {$anilistParsed['error']}";
+				$logger?->warning($anilistWarning, [
+					'operation' => $operation,
+					'type' => $this->type,
+					'status' => $anilistParsed['statusCode'],
+				]);
 			}
 		}
 
-		$results = $requester->makeRequests();
+		if (! $kitsuParsed['ok'])
+		{
+			$logger?->error("Kitsu {$operation} failed: {$kitsuParsed['error']}", [
+				'operation' => $operation,
+				'type' => $this->type,
+				'status' => $kitsuParsed['statusCode'],
+			]);
+		}
 
-		return $results !== [];
+		return [
+			'ok' => $kitsuParsed['ok'],
+			'statusCode' => $kitsuParsed['statusCode'],
+			'body' => $kitsuParsed['body'],
+			'anilistWarning' => $anilistWarning,
+		];
+	}
+
+	/**
+	 * Parse a single settled mutation response
+	 *
+	 * @param array{status: int, body: string, error: null|string} $result
+	 * @return array{ok: bool, statusCode: int, body: array<string, mixed>, error: null|string}
+	 */
+	private function parseMutationResult(array $result): array
+	{
+		if ($result['error'] !== null)
+		{
+			return [
+				'ok' => false,
+				'statusCode' => 500,
+				'body' => [],
+				'error' => $result['error'],
+			];
+		}
+
+		$status = $result['status'];
+		if ($status < 200 || $status >= 300)
+		{
+			return [
+				'ok' => false,
+				'statusCode' => $status,
+				'body' => [],
+				'error' => "HTTP {$status}",
+			];
+		}
+
+		try
+		{
+			$decoded = Json::decode($result['body']);
+		}
+		catch (JsonException $e)
+		{
+			return [
+				'ok' => false,
+				'statusCode' => 502,
+				'body' => [],
+				'error' => "Invalid JSON: {$e->getMessage()}",
+			];
+		}
+
+		if (! is_array($decoded))
+		{
+			return [
+				'ok' => false,
+				'statusCode' => 502,
+				'body' => [],
+				'error' => 'Unexpected non-object JSON response',
+			];
+		}
+
+		if (isset($decoded['errors']) && is_array($decoded['errors']) && $decoded['errors'] !== [])
+		{
+			$firstMsg = $decoded['errors'][0]['message'] ?? $decoded['errors'][0]['title'] ?? 'GraphQL error';
+
+			return [
+				'ok' => false,
+				'statusCode' => 400,
+				'body' => $decoded,
+				'error' => (string) $firstMsg,
+			];
+		}
+
+		return [
+			'ok' => true,
+			'statusCode' => 200,
+			'body' => $decoded,
+			'error' => null,
+		];
 	}
 }

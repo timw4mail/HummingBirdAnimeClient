@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -17,6 +17,7 @@ namespace Aviat\AnimeClient;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
+use Aviat\Ion\Router\Exception\RouteNotFoundException;
 use InvalidArgumentException;
 
 /**
@@ -39,7 +40,7 @@ class UrlGenerator extends RoutingBase
 	{
 		parent::__construct($container);
 
-		$this->host = $container->get('request')->getServerParams()['HTTP_HOST'];
+		$this->host = (string) ($container->get('request')->getServerParams()['HTTP_HOST'] ?? '');
 	}
 
 	/**
@@ -56,9 +57,9 @@ class UrlGenerator extends RoutingBase
 
 	/**
 	 * @param string $route
-	 * @param list<int|string> $args
+	 * @param array<string, int|string> $args
 	 * @return string
-	 * @throws \Aura\Router\Exception\RouteNotFound
+	 * @throws RouteNotFoundException
 	 */
 	public function fromRoute(string $route, array $args = []): string
 	{

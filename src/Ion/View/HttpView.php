@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -86,6 +86,7 @@ class HttpView implements HttpViewInterface, Stringable
 	 */
 	public static function new(): static
 	{
+		/** @phpstan-ignore new.static */
 		return new static();
 	}
 
@@ -135,7 +136,7 @@ class HttpView implements HttpViewInterface, Stringable
 	/**
 	 * Do a redirect
 	 *
-	 * @param array<string, string> $headers
+	 * @param array<non-empty-string, string|array<string>> $headers
 	 * @throws InvalidArgumentException
 	 */
 	public function redirect(string $url, int $code = 302, array $headers = []): self
@@ -185,10 +186,13 @@ class HttpView implements HttpViewInterface, Stringable
 		}
 
 		$this->response = $this->response
-			->withHeader('Content-type', "{$this->contentType};charset=utf-8")
 			->withHeader('X-Content-Type-Options', 'nosniff')
-			->withHeader('X-XSS-Protection', '1;mode=block')
 			->withHeader('X-Frame-Options', 'SAMEORIGIN');
+
+		if ($this->contentType !== '' && ! ($this->response instanceof Response\RedirectResponse))
+		{
+			$this->response = $this->response->withHeader('Content-type', "{$this->contentType};charset=utf-8");
+		}
 
 		new SapiEmitter()->emit($this->response);
 

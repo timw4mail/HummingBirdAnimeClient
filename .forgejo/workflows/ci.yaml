@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.4', '8.5']
+        php: ['8.4', '8.5', '8.6']
     container:
       image: php:${{ matrix.php }}-cli
       options: --user root --privileged
@@ -21,27 +21,31 @@ jobs:
         run: |
           apt-get update
           apt-get install -yy --no-install-recommends \
-            libwebp-dev \
-            libpng-dev \
-            libicu-dev \
-            libzip-dev \
-            build-essential \
             git \
             nodejs \
             curl \
             unzip
-          docker-php-source extract
-          docker-php-ext-install gd intl zip
-          pecl install pcov
-          docker-php-ext-enable pcov
-          docker-php-source delete
+          curl -sSLf \
+            -o /usr/local/bin/install-php-extensions \
+            https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions
+          chmod +x /usr/local/bin/install-php-extensions
+          if [ "${{ matrix.php }}" = "8.6" ]; then
+            apt-get install -yy --no-install-recommends build-essential autoconf
+            install-php-extensions gd intl mbstring zip @composer
+            git clone --depth 1 --branch develop https://github.com/krakjoe/pcov.git /tmp/pcov
+            cd /tmp/pcov
+            phpize
+            ./configure --enable-pcov
+            make -j"$(nproc)"
+            make install
+            docker-php-ext-enable pcov
+            rm -rf /tmp/pcov
+          else
+            install-php-extensions gd intl mbstring zip pcov @composer
+          fi
 
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Install Composer
-        run: |
-          curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
 
       - name: Install dependencies
         run: |

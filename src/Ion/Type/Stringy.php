@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -25,11 +25,7 @@ use RuntimeException;
 use Traversable;
 
 use function mb_convert_case;
-use function mb_ereg_match;
-use function mb_ereg_replace;
 use function mb_internal_encoding;
-use function mb_regex_encoding;
-use function mb_split;
 use function mb_stripos;
 use function mb_strlen;
 use function mb_strrpos;
@@ -362,14 +358,9 @@ abstract class Stringy implements Countable, IteratorAggregate, ArrayAccess, \St
 	 */
 	public function delimit(string $delimiter): self
 	{
-		$regexEncoding = $this->regexEncoding();
-		$this->regexEncoding($this->encoding);
-
 		$str = $this->eregReplace('\B([A-Z])', '-\1', $this->trim()->__toString());
 		$str = mb_strtolower($str, $this->encoding);
 		$str = $this->eregReplace('[-_\s]+', $delimiter, $str);
-
-		$this->regexEncoding($regexEncoding);
 
 		return static::create($str, $this->encoding);
 	}
@@ -727,7 +718,7 @@ abstract class Stringy implements Countable, IteratorAggregate, ArrayAccess, \St
 	 */
 	public function isSerialized(): bool
 	{
-		return $this->str === 'b:0;' || @unserialize($this->str) !== false;
+		return $this->str === 'b:0;' || @unserialize($this->str, ['allowed_classes' => false]) !== false;
 	}
 
 	/**
@@ -1105,11 +1096,7 @@ abstract class Stringy implements Countable, IteratorAggregate, ArrayAccess, \St
 	}
 
 	/**
-	 * Replaces all occurrences of $pattern in $str by $replacement. An alias
-	 * for mb_ereg_replace(). Note that the 'i' option with multibyte patterns
-	 * in mb_ereg_replace() requires PHP 5.6+ for correct results. This is due
-	 * to a lack of support in the bundled version of Oniguruma in PHP < 5.6,
-	 * and current versions of HHVM (3.8 and below).
+	 * Replaces all occurrences of $pattern in $str by $replacement.
 	 *
 	 * @param string $pattern The regular expression pattern
 	 * @param string $replacement The string to replace with
@@ -1118,11 +1105,7 @@ abstract class Stringy implements Countable, IteratorAggregate, ArrayAccess, \St
 	 */
 	public function regexReplace(string $pattern, string $replacement, string $options = 'msr'): self
 	{
-		$regexEncoding = $this->regexEncoding();
-		$this->regexEncoding($this->encoding);
-
 		$str = $this->eregReplace($pattern, $replacement, $this->str, $options);
-		$this->regexEncoding($regexEncoding);
 
 		return static::create($str, $this->encoding);
 	}
@@ -1407,36 +1390,22 @@ abstract class Stringy implements Countable, IteratorAggregate, ArrayAccess, \St
 			return [];
 		}
 
-		// mb_split errors when supplied an empty pattern in < PHP 5.4.13
-		// and HHVM < 3.8
 		if ($pattern === '')
 		{
 			return [static::create($this->str, $this->encoding)];
 		}
 
-		$regexEncoding = $this->regexEncoding();
-		$this->regexEncoding($this->encoding);
+		$this->supportsEncoding();
 
-		// mb_split returns the remaining unsplit string in the last index when
-		// supplying a limit
+		// Match mb_split behavior: return the remaining unsplit string in the last index when
+		// supplying a limit, then drop the extra element below
 		$limit = $limit > 0 ? ++$limit : -1;
-
-		static $functionExists;
-		if ($functionExists === null)
+		$escaped = $this->escapePcreDelimiter($pattern);
+		$array = \preg_split("/{$escaped}/u", $this->str, $limit);
+		if ($array === false)
 		{
-			$functionExists = function_exists('\mb_split');
+			return [static::create($this->str, $this->encoding)];
 		}
-
-		if ($functionExists)
-		{
-			$array = mb_split($pattern, $this->str, $limit);
-		}
-		elseif ($this->supportsEncoding())
-		{
-			$array = \preg_split("/{$pattern}/", $this->str, $limit);
-		}
-
-		$this->regexEncoding($regexEncoding);
 
 		if ($limit > 0 && count($array) === $limit)
 		{
@@ -2489,65 +2458,46 @@ abstract class Stringy implements Countable, IteratorAggregate, ArrayAccess, \St
 	 */
 	protected function matchesPattern(string $pattern): bool
 	{
-		$regexEncoding = $this->regexEncoding();
-		$this->regexEncoding($this->encoding);
+		$this->supportsEncoding();
+		$escaped = $this->escapePcreDelimiter($pattern);
 
-		$match = mb_ereg_match($pattern, $this->str);
-		$this->regexEncoding($regexEncoding);
-
-		return $match;
+		return \preg_match("/\\A(?:{$escaped})/su", $this->str) === 1;
 	}
 
 	/**
-	 * Alias for mb_ereg_replace with a fallback to preg_replace if the
-	 * mbstring module is not installed.
+	 * Perform a UTF-8 regex replacement using PCRE.
 	 */
 	protected function eregReplace(
 		string $pattern,
 		string $replacement,
 		string $string,
 		null|string $option = 'msr',
-	) {
-		static $functionExists;
-		if ($functionExists === null)
-		{
-			$functionExists = function_exists('\mb_split');
-		}
+	): string {
+		$this->supportsEncoding();
+		$escaped = $this->escapePcreDelimiter($pattern);
+		$pcreOptions = str_replace('r', '', (string) $option);
 
-		if ($functionExists)
-		{
-			return mb_ereg_replace($pattern, $replacement, $string, $option);
-		}
-
-		if ($this->supportsEncoding())
-		{
-			$option = str_replace('r', '', (string) $option);
-
-			return \preg_replace("/{$pattern}/u{$option}", $replacement, $string);
-		}
+		return \preg_replace("/{$escaped}/u{$pcreOptions}", $replacement, $string) ?? $string;
 	}
 
 	/**
-	 * Alias for mb_regex_encoding which default to a noop if the mbstring
-	 * module is not installed.
+	 * Escape unescaped forward slashes in a regex pattern for PCRE delimiters.
+	 */
+	protected function escapePcreDelimiter(string $pattern): string
+	{
+		return \preg_replace_callback(
+			'/\\\\.|(\\/)/',
+			static fn (array $matches): string => isset($matches[1]) ? '\\/' : $matches[0],
+			$pattern,
+		) ?? $pattern;
+	}
+
+	/**
+	 * Retained for backwards compatibility with subclasses.
 	 */
 	protected function regexEncoding(): string|bool|null
 	{
-		static $functionExists;
-
-		if ($functionExists === null)
-		{
-			$functionExists = function_exists('\mb_regex_encoding');
-		}
-
-		if ($functionExists)
-		{
-			$args = func_get_args();
-
-			return mb_regex_encoding(...$args);
-		}
-
-		return null;
+		return $this->encoding;
 	}
 
 	protected function supportsEncoding(): bool|null

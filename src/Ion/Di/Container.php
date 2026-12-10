@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -73,15 +73,17 @@ class Container implements ContainerInterface
 	{
 		if ($this->has($id))
 		{
+			$canonicalId = $this->classIdMap[$id] ?? $id;
+
 			// Return an object instance, if it already exists
-			if (array_key_exists($id, $this->instances))
+			if (array_key_exists($canonicalId, $this->instances))
 			{
-				return $this->instances[$id];
+				return $this->instances[$canonicalId];
 			}
 
 			// If there isn't already an instance, create one
-			$obj = $this->getNew($id);
-			$this->instances[$id] = $obj;
+			$obj = $this->getNew($canonicalId);
+			$this->instances[$canonicalId] = $obj;
 
 			return $obj;
 		}
@@ -156,10 +158,13 @@ class Container implements ContainerInterface
 			throw new NotFoundException("Factory '{$id}' does not exist in container. Set that first.");
 		}
 
-		$className = $value::class;
-		if (! array_key_exists((string) $className, $this->classIdMap))
+		if (is_object($value))
 		{
-			$this->classIdMap[$value::class] = $id;
+			$className = $value::class;
+			if (! array_key_exists($className, $this->classIdMap))
+			{
+				$this->classIdMap[$className] = $id;
+			}
 		}
 
 		$this->instances[$id] = $value;
@@ -209,6 +214,13 @@ class Container implements ContainerInterface
 	public function delete(string $id): void
 	{
 		unset($this->container[$id], $this->instances[$id]);
+		foreach ($this->classIdMap as $className => $mappedId)
+		{
+			if ($mappedId === $id || $className === $id)
+			{
+				unset($this->classIdMap[$className]);
+			}
+		}
 	}
 
 	/**
@@ -239,18 +251,21 @@ class Container implements ContainerInterface
 	 */
 	private function applyContainer(mixed $obj): mixed
 	{
+		if (! is_object($obj))
+		{
+			return $obj;
+		}
+
 		$traitName = ContainerAware::class;
 		$interfaceName = ContainerAwareInterface::class;
 
-		$traits = class_uses($obj);
-		$traitsUsed = is_array($traits) ? $traits : [];
+		$traitsUsed = class_uses($obj);
 		$usesTrait = in_array($traitName, $traitsUsed, true);
 
-		$interfaces = class_implements($obj);
-		$implemented = is_array($interfaces) ? $interfaces : [];
+		$implemented = class_implements($obj);
 		$implementsInterface = in_array($interfaceName, $implemented, true);
 
-		if ($usesTrait || $implementsInterface)
+		if (($usesTrait || $implementsInterface) && method_exists($obj, 'setContainer'))
 		{
 			$obj->setContainer($this);
 		}

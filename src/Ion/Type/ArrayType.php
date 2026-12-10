@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -90,18 +90,23 @@ class ArrayType
 		if (array_key_exists($method, $this->nativeMethods))
 		{
 			$func = $this->nativeMethods[$method];
-
-			// Set the current array as the first argument of the method
-			return $func($this->arr, ...$args);
+			if (is_callable($func))
+			{
+				// Set the current array as the first argument of the method
+				return $func($this->arr, ...$args);
+			}
 		}
 
 		// Mapping for in-place methods
 		if (array_key_exists($method, $this->nativeInPlaceMethods))
 		{
 			$func = $this->nativeInPlaceMethods[$method];
-			$func($this->arr);
+			if (is_callable($func))
+			{
+				$func($this->arr, ...$args);
 
-			return $this->arr;
+				return $this->arr;
+			}
 		}
 
 		throw new InvalidArgumentException("Method '{$method}' does not exist");
@@ -128,7 +133,7 @@ class ArrayType
 
 			foreach ($key as $level)
 			{
-				if (! array_key_exists($level, $pos))
+				if (! is_array($pos) || ! array_key_exists($level, $pos))
 				{
 					return false;
 				}
@@ -223,7 +228,7 @@ class ArrayType
 
 		foreach ($key as $level)
 		{
-			if ($pos === [] || ! is_array($pos))
+			if ($pos === [] || ! is_array($pos) || ! array_key_exists($level, $pos))
 			{
 				// Directly returning a NULL value here will
 				// result in a reference error. This isn't

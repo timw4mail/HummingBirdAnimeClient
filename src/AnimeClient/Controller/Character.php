@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -22,6 +22,8 @@ use Aviat\Ion\Attribute\Route;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
+
+use const Aviat\AnimeClient\SLUG_PATTERN;
 
 /**
  * Controller for character description pages
@@ -46,7 +48,9 @@ final class Character extends BaseController
 	/**
 	 * Show information about a character
 	 */
-	#[Route('character', '/character/{slug}')]
+	#[Route('character', '/character/{slug}', tokens: [
+		'slug' => SLUG_PATTERN,
+	])]
 	public function index(string $slug): void
 	{
 		$rawData = $this->model->getCharacter($slug);

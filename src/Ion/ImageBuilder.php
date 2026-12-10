@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -32,6 +32,11 @@ class ImageBuilder
 		private int $width = 200,
 		private int $height = 200,
 	) {
+		if ($this->width < 1 || $this->height < 1)
+		{
+			throw new ImageCreationException('Image dimensions must be positive');
+		}
+
 		$this->_img = imagecreatetruecolor($this->width, $this->height);
 	}
 
@@ -65,11 +70,7 @@ class ImageBuilder
 
 	public function enableAlphaBlending(bool $enable): self
 	{
-		$ab = imagealphablending($this->getImg(), $enable);
-		if (! $ab)
-		{
-			throw new ImageCreationException('Failed to toggle image alpha blending');
-		}
+		imagealphablending($this->getImg(), $enable);
 
 		return $this;
 	}
@@ -82,13 +83,7 @@ class ImageBuilder
 		int $alpha = -1,
 	): self {
 		// Create the font color
-		$textColor = $alpha > -1
-			? imagecolorallocatealpha($this->getImg(), $red, $green, $blue, $alpha)
-			: imagecolorallocate($this->getImg(), $red, $green, $blue);
-		if ($textColor === false)
-		{
-			throw new ImageCreationException('Could not create image text color');
-		}
+		$textColor = $this->allocateColor($red, $green, $blue, $alpha, 'Could not create image text color');
 
 		// Generate placeholder text
 		$fontWidth = imagefontwidth($this->fontSize);
@@ -106,33 +101,47 @@ class ImageBuilder
 
 	public function addBackgroundColor(int $red, int $green, int $blue, int $alpha = -1): self
 	{
-		$fillColor = $alpha > -1
-			? imagecolorallocatealpha($this->getImg(), $red, $green, $blue, $alpha)
-			: imagecolorallocate($this->getImg(), $red, $green, $blue);
+		$fillColor = $this->allocateColor($red, $green, $blue, $alpha, 'Failed to create image fill color');
 
-		if ($fillColor === false)
-		{
-			throw new ImageCreationException('Failed to create image fill color');
-		}
-
-		$hasFilled = imagefill($this->getImg(), 0, 0, $fillColor);
-		if ($hasFilled === false)
-		{
-			throw new ImageCreationException('Failed to add background color to image');
-		}
+		imagefill($this->getImg(), 0, 0, $fillColor);
 
 		return $this;
 	}
 
 	public function savePng(string $savePath, bool $saveAlpha = true): bool
 	{
-		$setAlpha = imagesavealpha($this->getImg(), $saveAlpha);
-		if ($setAlpha === false)
-		{
-			throw new ImageCreationException('Failed to set image save alpha flag');
-		}
+		imagesavealpha($this->getImg(), $saveAlpha);
 
 		return imagepng($this->getImg(), $savePath, 9);
+	}
+
+	private function allocateColor(
+		int $red,
+		int $green,
+		int $blue,
+		int $alpha,
+		string $errorMessage,
+	): int {
+		$r = max(0, min(255, $red));
+		$g = max(0, min(255, $green));
+		$b = max(0, min(255, $blue));
+
+		if ($alpha > -1)
+		{
+			$a = max(0, min(127, $alpha));
+			$color = imagecolorallocatealpha($this->getImg(), $r, $g, $b, $a);
+		}
+		else
+		{
+			$color = imagecolorallocate($this->getImg(), $r, $g, $b);
+		}
+
+		if ($color === false)
+		{
+			throw new ImageCreationException($errorMessage);
+		}
+
+		return $color;
 	}
 
 	public function saveWebp(string $savePath): bool

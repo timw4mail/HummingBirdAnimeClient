@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -143,15 +143,10 @@ final class BaseCommandTest extends AnimeClientTestCase
 
 	public function testDi(): void
 	{
-		$config = [
-			'database' => [
-				'type' => 'sqlite',
-				'file' => ':memory:',
-			],
-		];
-		$this->assertInstanceOf(ContainerInterface::class, $this->friend->_di(
-			$config,
-			self::ROOT_DIR . '/app',
-		));
+		$container = $this->base->setupContainer();
+		$this->assertInstanceOf(ContainerInterface::class, $container);
+		$this->assertTrue($container->has('html-helper'));
+		$this->assertTrue($container->has('component-helper'));
+		$this->assertTrue($container->has('kitsu-model'));
 	}
 }

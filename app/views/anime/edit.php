@@ -41,7 +41,7 @@
 					<tr>
 						<td><label for="series_rating">Rating</label></td>
 						<td>
-							<input type="number" min="0" max="10" maxlength="2" name="user_rating" id="series_rating" value="<?= $item['user_rating'] ?>" id="series_rating" size="2" /> / 10
+							<input type="number" min="0" max="10" maxlength="2" name="user_rating" id="series_rating" value="<?= $item['user_rating'] ?>" size="2" /> / 10
 						</td>
 					</tr>
 					<tr>

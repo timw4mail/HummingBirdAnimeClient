@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -59,30 +59,14 @@ class RenderHelper
 	protected ServerRequestInterface $request;
 
 	/**
-	 * Aura url generator
+	 * Router instance for URL generation
 	 */
-	protected \Aura\Router\Generator $url;
+	protected \Aviat\Ion\Router\Router $url;
 
 	/**
 	 * Url generation class
 	 */
 	private UrlGenerator $urlGenerator;
-
-	/**
-	 * Routes that don't require a second navigation level
-	 * @var list<string>
-	 */
-	private static array $formPages = [
-		'edit',
-		'add',
-		'update',
-		'update_form',
-		'login',
-		'logout',
-		'details',
-		'character',
-		'me',
-	];
 
 	public function __construct(ContainerInterface $container)
 	{
@@ -94,7 +78,7 @@ class RenderHelper
 		$this->h = $container->get('html-helper');
 		$this->escape = $this->h->escape();
 		$this->request = $this->container->get('request');
-		$this->url = $container->get('aura-router')->getGenerator();
+		$this->url = $container->get('router');
 		$this->urlGenerator = $container->get('url-generator');
 	}
 
@@ -148,15 +132,31 @@ class RenderHelper
 	}
 
 	/**
+	 * Escape a value for safe HTML output
+	 */
+	public function e(mixed $value): string
+	{
+		return $this->escape->html((string) ($value ?? ''));
+	}
+
+	/**
+	 * Format a re-watch/re-read count into a human-readable string
+	 */
+	public function formatReconsumeCount(int $count): string
+	{
+		return match ($count) {
+			1 => 'once',
+			2 => 'twice',
+			3 => 'thrice',
+			default => "{$count} times",
+		};
+	}
+
+	/**
 	 * Determine whether to show the sub-menu
 	 */
 	public function isViewPage(): bool
 	{
-		$url = $this->request->getUri();
-		$pageSegments = explode('/', (string) $url);
-
-		$intersect = array_intersect($pageSegments, self::$formPages);
-
-		return $intersect === [];
+		return $this->container->get('util')->isViewPage();
 	}
 }

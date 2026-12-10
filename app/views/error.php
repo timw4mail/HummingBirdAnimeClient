@@ -1,5 +1,5 @@
 <main>
-	<h1><?= $title ?></h1>
+	<h1><?= $_->e($title) ?></h1>
 	<h2><?= $message ?></h2>
-	<div><?= $long_message ?></div>
+	<div><?= $_->e($long_message) ?></div>
 </main>

@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -187,22 +187,27 @@ final class AnimeCollection extends Collection
 
 		$id = $data['id'];
 		$anime = $this->animeModel->getAnimeById($id);
+		$altTitles = $anime->titles;
+		$rawTitle = $anime['title'] ?? null;
+		$title = is_string($rawTitle) && $rawTitle !== ''
+			? $rawTitle
+			: (array_shift($altTitles) ?? '');
 
 		$this->db->set([
 			'hummingbird_id' => $id,
 			'slug' => $anime->slug,
-			'title' => array_shift($anime->titles),
-			'alternate_title' => implode('<br />', $anime->titles),
+			'title' => $title,
+			'alternate_title' => implode('<br />', $altTitles),
 			'show_type' => $anime->show_type,
 			'age_rating' => $anime->age_rating,
 			'cover_image' => $anime->cover_image,
 			'episode_count' => $anime->episode_count,
 			'episode_length' => $anime->episode_length,
-			'notes' => $data['notes'],
+			'notes' => $data['notes'] ?? '',
 		])->insert('anime_set');
 
-		$this->updateMediaLink($id, $data['media_id']);
-		$this->updateGenres($id);
+		$this->updateMediaLink($id, $data['media_id'] ?? []);
+		$this->updateGenres($id, $anime['genres'] ?? null);
 	}
 
 	/**
@@ -311,13 +316,21 @@ final class AnimeCollection extends Collection
 
 		$this->db->beginTransaction();
 
-		$this->db->where('hummingbird_id', $data['hummingbird_id'])->delete('anime_set_genre_link');
-
-		$this->db->where('hummingbird_id', $data['hummingbird_id'])->delete('anime_set_media_link');
-
-		$this->db->where('hummingbird_id', $data['hummingbird_id'])->delete('anime_set');
-
-		$this->db->commit();
+		try
+		{
+			$this->db->where('hummingbird_id', $data['hummingbird_id'])->delete('anime_set_genre_link');
+			$this->db->where('hummingbird_id', $data['hummingbird_id'])->delete('anime_set_media_link');
+			$this->db->where('hummingbird_id', $data['hummingbird_id'])->delete('anime_set');
+			$this->db->commit();
+		}
+		catch (PDOException $e)
+		{
+			$this->db->rollBack();
+			$this->container->getLogger()?->error('Failed to delete collection item', [
+				'hummingbird_id' => $data['hummingbird_id'],
+				'exception' => $e->getMessage(),
+			]);
+		}
 	}
 
 	/**
@@ -457,7 +470,11 @@ final class AnimeCollection extends Collection
 				}
 			}
 		}
-		catch (PDOException) {
+		catch (PDOException $e)
+		{
+			$this->container->getLogger()?->warning('Failed to query anime collection genres', [
+				'exception' => $e->getMessage(),
+			]);
 		}
 
 		$this->db->resetQuery();
@@ -526,7 +543,11 @@ final class AnimeCollection extends Collection
 				}
 			}
 		}
-		catch (PDOException) {
+		catch (PDOException $e)
+		{
+			$this->container->getLogger()?->warning('Failed to query anime collection media list', [
+				'exception' => $e->getMessage(),
+			]);
 		}
 
 		$this->db->resetQuery();
@@ -548,58 +569,82 @@ final class AnimeCollection extends Collection
 
 		$this->db->beginTransaction();
 
-		// Delete the old entries
-		$this->db->where('hummingbird_id', $animeId)->delete('anime_set_media_link');
-
-		// Add the new entries
-		$entries = [];
-
-		foreach ($media as $id)
+		try
 		{
-			$entries[] = [
-				'hummingbird_id' => $animeId,
-				'media_id' => $id,
-			];
+			// Delete the old entries
+			$this->db->where('hummingbird_id', $animeId)->delete('anime_set_media_link');
+
+			// Add the new entries
+			$entries = [];
+
+			foreach ($media as $id)
+			{
+				$entries[] = [
+					'hummingbird_id' => $animeId,
+					'media_id' => $id,
+				];
+			}
+
+			if ($entries !== [])
+			{
+				$this->db->insertBatch('anime_set_media_link', $entries);
+			}
+
+			$this->db->commit();
 		}
-
-		$this->db->insertBatch('anime_set_media_link', $entries);
-
-		$this->db->commit();
+		catch (PDOException $e)
+		{
+			$this->db->rollBack();
+			$this->container->getLogger()?->error('Failed to update media links', [
+				'anime_id' => $animeId,
+				'exception' => $e->getMessage(),
+			]);
+		}
 	}
 
 	/**
 	 * Update genre information for selected anime
 	 *
 	 * @param string $animeId The current anime
+	 * @param null|list<string> $animeGenres Optional pre-fetched genres to avoid duplicate API calls
 	 */
-	private function updateGenres(string $animeId): void
+	private function updateGenres(string $animeId, null|array $animeGenres = null): void
 	{
 		if ($this->db === null)
 		{
 			return;
 		}
 
-		// Get api information
-		$anime = $this->animeModel->getAnimeById($animeId);
+		// Get api information only if not already provided
+		if ($animeGenres === null)
+		{
+			$anime = $this->animeModel->getAnimeById($animeId);
+			$animeGenres = $anime['genres'] ?? [];
+		}
 
-		$this->addNewGenres($anime['genres']);
+		$this->addNewGenres($animeGenres);
 
 		$genreInfo = $this->getGenreData();
 		$genres = $genreInfo['genres'];
 		$links = $genreInfo['links'];
 
 		$linksToInsert = [];
+		$flippedGenres = array_flip($genres);
 
-		foreach ($anime['genres'] as $animeGenre)
+		foreach ($animeGenres as $animeGenre)
 		{
+			if (! array_key_exists($animeGenre, $flippedGenres))
+			{
+				continue;
+			}
+
 			// Update link table
 			// Get id of genre to put in link table
-			$flippedGenres = array_flip($genres);
 			$genreId = $flippedGenres[$animeGenre];
 
 			$animeLinks = $links[$animeId] ?? [];
 
-			if (! in_array($flippedGenres[$animeGenre], $animeLinks, true))
+			if (! in_array($genreId, $animeLinks, true))
 			{
 				$linksToInsert[] = [
 					'hummingbird_id' => $animeId,
@@ -610,10 +655,16 @@ final class AnimeCollection extends Collection
 
 		if ($linksToInsert !== [])
 		{
-			try {
+			try
+			{
 				$this->db->insertBatch('anime_set_genre_link', $linksToInsert);
 			}
-			catch (PDOException) {
+			catch (PDOException $e)
+			{
+				$this->container->getLogger()?->warning('Failed to insert anime genre links', [
+					'anime_id' => $animeId,
+					'exception' => $e->getMessage(),
+				]);
 			}
 		}
 	}
@@ -642,11 +693,20 @@ final class AnimeCollection extends Collection
 			];
 		}
 
-		try {
+		if ($insert === [])
+		{
+			return;
+		}
+
+		try
+		{
 			$this->db->insertBatch('genres', $insert);
 		}
-		catch (PDOException) {
-			// dump($e);
+		catch (PDOException $e)
+		{
+			$this->container->getLogger()?->warning('Failed to insert new genres', [
+				'exception' => $e->getMessage(),
+			]);
 		}
 	}
 

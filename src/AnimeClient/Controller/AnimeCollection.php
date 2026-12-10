@@ -8,13 +8,12 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
 namespace Aviat\AnimeClient\Controller;
 
-use Aura\Router\Exception\RouteNotFound;
 use Aviat\AnimeClient\Controller as BaseController;
 use Aviat\AnimeClient\Model\Anime as AnimeModel;
 use Aviat\AnimeClient\Model\AnimeCollection as AnimeCollectionModel;
@@ -24,7 +23,11 @@ use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
 use Aviat\Ion\Exception\DoubleRenderException;
+use Aviat\Ion\Router\Exception\RouteNotFoundException;
 use InvalidArgumentException;
+
+use const Aviat\AnimeClient\ALPHA_SLUG_PATTERN;
+use const Aviat\AnimeClient\NUM_PATTERN;
 
 /**
  * Controller for Anime collection pages
@@ -78,7 +81,14 @@ final class AnimeCollection extends BaseController
 	public function search(): void
 	{
 		$queryParams = $this->request->getQueryParams();
-		$query = $queryParams['query'];
+		$query = (string) ($queryParams['query'] ?? '');
+		if ($query === '')
+		{
+			$this->outputJSON([], 200);
+
+			return;
+		}
+
 		$this->outputJSON($this->animeModel->search($query, inCollection: true), 200);
 	}
 
@@ -89,7 +99,9 @@ final class AnimeCollection extends BaseController
 	 * @throws InvalidArgumentException
 	 * @throws NotFoundException
 	 */
-	#[Route('anime.collection.view', '/anime-collection/view{/view}')]
+	#[Route('anime.collection.view', '/anime-collection/view{/view}', tokens: [
+		'view' => ALPHA_SLUG_PATTERN,
+	])]
 	public function view(null|string $view = ''): void
 	{
 		$viewMap = [
@@ -102,7 +114,7 @@ final class AnimeCollection extends BaseController
 			$this->animeCollectionModel->getCollection(),
 		);
 
-		$this->outputHTML('collection/' . $viewMap[$view], [
+		$this->outputHTML('collection/' . ($viewMap[$view ?? ''] ?? 'cover'), [
 			'title' => $this->config->get('whose_list') . "'s Anime Collection",
 			'sections' => $sections,
 		]);
@@ -114,10 +126,12 @@ final class AnimeCollection extends BaseController
 	 * @throws ContainerException
 	 * @throws InvalidArgumentException
 	 * @throws NotFoundException
-	 * @throws RouteNotFound
+	 * @throws RouteNotFoundException
 	 */
 	#[Route('anime.collection.add.get', '/anime-collection/add')]
-	#[Route('anime.collection.edit.get', '/anime-collection/edit/{id}')]
+	#[Route('anime.collection.edit.get', '/anime-collection/edit/{id}', tokens: [
+		'id' => NUM_PATTERN,
+	])]
 	public function form(null|string $id = null): void
 	{
 		$this->checkAuth();
@@ -127,6 +141,23 @@ final class AnimeCollection extends BaseController
 		$action = $id === null ? 'Add' : 'Edit';
 		$urlAction = strtolower($action);
 
+		$item = [];
+		if ($action === 'Edit')
+		{
+			$item = $this->animeCollectionModel->get($id);
+			if ($item === [])
+			{
+				$this->notFound(
+					$this->formatTitle(
+						$this->config->get('whose_list') . "'s Anime Collection",
+						'Edit',
+						'Item Not Found',
+					),
+					'Collection Item Not Found',
+				);
+			}
+		}
+
 		$this->outputHTML('collection/' . $urlAction, [
 			'action' => $action,
 			'action_url' => $this->url->generate("anime.collection.{$urlAction}.post"),
@@ -135,7 +166,7 @@ final class AnimeCollection extends BaseController
 				$action,
 			),
 			'media_items' => $this->animeCollectionModel->getMediaTypeList(),
-			'item' => $action === 'Edit' ? $this->animeCollectionModel->get($id) : [],
+			'item' => $item,
 		]);
 	}
 
@@ -177,7 +208,7 @@ final class AnimeCollection extends BaseController
 				unset($data['id'], $data['mal_id'], $data['search']);
 
 				// Don't overwrite notes if the box is empty
-				if (trim($data['notes']) === '')
+				if (trim((string) ($data['notes'] ?? '')) === '')
 				{
 					unset($data['notes']);
 				}
@@ -216,6 +247,8 @@ final class AnimeCollection extends BaseController
 		{
 			$this->setFlashMessage("Can't delete item that doesn't exist", 'error');
 			$this->redirect('/anime-collection/view', 303);
+
+			return;
 		}
 
 		$this->animeCollectionModel->delete($data);

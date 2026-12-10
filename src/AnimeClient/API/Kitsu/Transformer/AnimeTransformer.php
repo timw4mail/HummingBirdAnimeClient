@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -35,13 +35,24 @@ final class AnimeTransformer extends AbstractTransformer
 	{
 		$item = (array) $item;
 		$base =
-			$item['data']['findAnimeBySlug'] ?? $item['data']['findAnimeById']
-				?? $item['data']['randomMedia'];
+			$item['data']['findAnimeBySlug']
+				?? $item['data']['findAnimeById']
+				?? $item['data']['randomMedia']
+				?? null;
+
+		if (! is_array($base))
+		{
+			return AnimePage::from([]);
+		}
+
 		$characters = [];
 		$links = [];
 		$staff = [];
-		$rawGenres = array_filter($base['categories']['nodes'], static fn ($c) => $c !== null);
-		$genres = array_map(static fn ($genre) => $genre['title']['en'], $rawGenres);
+		$rawGenres = array_filter($base['categories']['nodes'] ?? [], static fn ($c) => $c !== null);
+		$genres = array_values(array_filter(
+			array_map(static fn ($genre) => $genre['title']['en'] ?? null, $rawGenres),
+			static fn ($g) => is_string($g) && $g !== '',
+		));
 
 		sort($genres);
 
@@ -69,33 +80,33 @@ final class AnimeTransformer extends AbstractTransformer
 
 			foreach (array_keys($characters) as $type)
 			{
-				if ($characters[$type] === [])
-				{
-					unset($characters[$type]);
-				}
-				else
-				{
-					uasort($characters[$type], static fn ($a, $b) => $a['name'] <=> $b['name']);
-				}
+				uasort($characters[$type], static fn ($a, $b) => $a['name'] <=> $b['name']);
 			}
 
 			krsort($characters);
 		}
 
-		if ((is_countable($base['staff']['nodes']) ? count($base['staff']['nodes']) : 0) > 0)
+		if ((is_countable($base['staff']['nodes'] ?? null) ? count($base['staff']['nodes']) : 0) > 0)
 		{
 			foreach ($base['staff']['nodes'] as $staffing)
 			{
-				$person = $staffing['person'];
-				$role = $staffing['role'];
-				$name = $person['names']['localized'][$person['names']['canonical']];
+				$person = $staffing['person'] ?? null;
+				$role = $staffing['role'] ?? null;
 
 				// If this person object is so broken as to not have a proper image object,
 				// just skip it. No point in showing a role with nothing in it.
-				if ($person === null || $person['id'] === null || $person['image'] === null)
+				if (
+					! is_array($person)
+					|| $person['id'] === null
+					|| ($person['image'] ?? null) === null
+					|| ! is_string($role)
+				)
 				{
 					continue;
 				}
+
+				$canonicalKey = $person['names']['canonical'] ?? '';
+				$name = $person['names']['localized'][$canonicalKey] ?? $canonicalKey;
 
 				if (! array_key_exists($role, $staff))
 				{
@@ -108,7 +119,10 @@ final class AnimeTransformer extends AbstractTransformer
 					'image' => Kitsu::getImage($person),
 					'slug' => $person['slug'],
 				];
+			}
 
+			foreach (array_keys($staff) as $role)
+			{
 				usort($staff[$role], static fn ($a, $b) => $a['name'] <=> $b['name']);
 			}
 

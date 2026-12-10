@@ -39,8 +39,7 @@
 				<tr id="a-<?= $item['id'] ?>">
 					<?php if ($_->isAuthenticated()): ?>
 					<td>
-						<a class="bracketed" href="<?= $_->urlFromRoute('edit', [
-							'controller' => 'anime',
+						<a class="bracketed" href="<?= $_->urlFromRoute('anime.edit', [
 							'id' => $item['id'],
 							'status' => $item['watching_status']
 						]) ?>">Edit</a>
@@ -86,15 +85,7 @@
 
 	                    <ul>
 						<?php if ($item['rewatched'] > 0): ?>
-							<?php if ($item['rewatched'] == 1): ?>
-							<li>Rewatched once</li>
-							<?php elseif ($item['rewatched'] == 2): ?>
-							<li>Rewatched twice</li>
-							<?php elseif ($item['rewatched'] == 3): ?>
-							<li>Rewatched thrice</li>
-							<?php else: ?>
-							<li>Rewatched <?= $item['rewatched'] ?> times</li>
-							<?php endif ?>
+							<li>Rewatched <?= $_->formatReconsumeCount((int) $item['rewatched']) ?></li>
 						<?php endif ?>
 						<?php foreach(['private','rewatching'] as $attr): ?>
 							<?php if($item[$attr]): ?><li><?= ucfirst($attr); ?></li><?php endif ?>

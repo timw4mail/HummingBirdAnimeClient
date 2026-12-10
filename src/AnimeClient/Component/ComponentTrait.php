@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -39,7 +39,7 @@ trait ComponentTrait
 			'auth' => $container->get('auth'),
 			'escape' => $helper->escape(),
 			'helper' => $helper,
-			'url' => $container->get('aura-router')->getGenerator(),
+			'url' => $container->get('router'),
 		];
 
 		return renderTemplate(TEMPLATE_DIR . '/' . $path, array_merge($baseData, $data));

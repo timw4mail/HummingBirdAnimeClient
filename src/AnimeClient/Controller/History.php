@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -21,6 +21,8 @@ use Aviat\Ion\Attribute\Route;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
+
+use const Aviat\AnimeClient\SLUG_PATTERN;
 
 /**
  * Controller for Anime-related pages
@@ -52,20 +54,19 @@ final class History extends BaseController
 		$this->mangaModel = $container->get('manga-model');
 	}
 
-	#[Route('history', '/history/{type}')]
+	#[Route('history', '/history/{type}', tokens: [
+		'type' => SLUG_PATTERN,
+	])]
 	public function index(string $type = 'anime'): void
 	{
-		if (method_exists($this, $type))
-		{
-			$this->{$type}();
-
-			return;
-		}
-
-		$this->notFound(
-			$this->config->get('whose_list') . "'s List &middot; History &middot; " . 'History Not Found',
-			'History Not Found',
-		);
+		match ($type) {
+			'anime' => $this->anime(),
+			'manga' => $this->manga(),
+			default => $this->notFound(
+				$this->config->get('whose_list') . "'s List &middot; History &middot; " . 'History Not Found',
+				'History Not Found',
+			),
+		};
 	}
 
 	private function anime(): void

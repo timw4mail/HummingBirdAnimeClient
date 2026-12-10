@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -40,7 +40,7 @@ abstract class AbstractTransformer implements TransformerInterface
 	 */
 	public function transformCollection(iterable $collection): array
 	{
-		$list = (array) $collection;
+		$list = is_array($collection) ? $collection : iterator_to_array($collection);
 
 		return array_map($this->transform(...), $list);
 	}
@@ -59,7 +59,7 @@ abstract class AbstractTransformer implements TransformerInterface
 			throw new BadMethodCallException('untransform() method does not exist.');
 		}
 
-		$list = (array) $collection;
+		$list = is_array($collection) ? $collection : iterator_to_array($collection);
 
 		return array_map([$this, 'untransform'], $list);
 	}

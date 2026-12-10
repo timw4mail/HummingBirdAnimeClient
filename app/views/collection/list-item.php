@@ -6,10 +6,10 @@
 		</td>
 	<?php endif ?>
 	<td class="align-left">
-		<a href="<?= $_->urlFromRoute('anime.details', ['id' => $item['slug']]) ?>">
-			<?= $item['title'] ?>
+		<a href="<?= $_->urlFromRoute($collection_type . '.details', ['id' => $item['slug']]) ?>">
+			<?= $_->e($item['title']) ?>
 		</a>
-		<?= ! empty($item['alternate_title']) ? ' <br /><small> ' . $item['alternate_title'] . '</small>' : '' ?>
+		<?= ! empty($item['alternate_title']) ? ' <br /><small> ' . $_->e($item['alternate_title']) . '</small>' : '' ?>
 	</td>
 	<?php if ($hasMedia): ?>
 	<td><?= implode(', ', $item['media']) ?></td>
@@ -18,6 +18,6 @@
 	<td><?= $item['episode_length'] ?></td>
 	<td><?= $item['show_type'] ?></td>
 	<td><?= $item['age_rating'] ?></td>
-	<?php if ($hasNotes): ?><td class="align-left"><?= nl2br($item['notes'] ?? '', TRUE) ?></td><?php endif ?>
+	<?php if ($hasNotes): ?><td class="align-left"><?= nl2br($_->e($item['notes'] ?? ''), true) ?></td><?php endif ?>
 	<td class="align-left"><?= implode(', ', $item['genres']) ?></td>
 </tr>

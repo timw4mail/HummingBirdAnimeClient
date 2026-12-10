@@ -44,9 +44,15 @@ function confirmDelete (event) {
  * @return void
  */
 function clearAPICache () {
-	_.get('/cache_purge', () => {
-		_.showMessage('success', 'Successfully purged api cache');
-	});
+	_.get(
+		'/cache_purge',
+		() => {
+			_.showMessage('success', 'Successfully purged api cache');
+		},
+		() => {
+			_.showMessage('error', 'Failed to purge api cache');
+		}
+	);
 }
 
 /**
@@ -75,14 +81,16 @@ function scrollToSection (event) {
  */
 function filterMedia (event) {
 	const rawFilter = event.target.value;
-	const filter = new RegExp(rawFilter, 'i');
-
-	// console.log('Filtering items by: ', filter);
+	const escapedFilter = rawFilter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const filter = new RegExp(escapedFilter, 'i');
 
 	if (rawFilter !== '') {
 		// Filter the cover view
 		_.$('article.media').forEach(article => {
 			const titleLink = _.$('.name a', article)[0];
+			if (titleLink === undefined) {
+				return;
+			}
 			const title = String(titleLink.textContent).trim();
 			if ( ! filter.test(title)) {
 				_.hide(article);
@@ -94,8 +102,11 @@ function filterMedia (event) {
 		// Filter the list view
 		_.$('table.media-wrap tbody tr').forEach(tr => {
 			const titleCell = _.$('td.align-left', tr)[0];
+			if (titleCell === undefined) {
+				return;
+			}
 			const titleLink = _.$('a', titleCell)[0];
-			const linkTitle = String(titleLink.textContent).trim();
+			const linkTitle = titleLink !== undefined ? String(titleLink.textContent).trim() : '';
 			const textTitle = String(titleCell.textContent).trim();
 			if ( ! (filter.test(linkTitle) || filter.test(textTitle))) {
 				_.hide(tr);

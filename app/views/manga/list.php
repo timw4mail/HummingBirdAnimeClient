@@ -31,8 +31,7 @@
 				<tr id="manga-<?= $item['id'] ?>">
 					<?php if($_->isAuthenticated()): ?>
 					<td>
-						<a class="bracketed" href="<?= $_->urlFromRoute('edit', [
-							'controller' => 'manga',
+						<a class="bracketed" href="<?= $_->urlFromRoute('manga.edit', [
 							'id' => $item['id'],
 							'status' => $name
 						]) ?>">Edit</a>
@@ -50,20 +49,12 @@
 					<td><?= $item['chapters']['read'] ?> / <?= $item['chapters']['total'] ?></td>
 					<td>
 	                    <ul>
-						<?php if ($item['reread'] == 1): ?>
-							<li>Reread once</li>
-						<?php elseif ($item['reread'] == 2): ?>
-							<li>Reread twice</li>
-						<?php elseif ($item['reread'] == 3): ?>
-							<li>Reread thrice</li>
-						<?php elseif ($item['reread'] > 3): ?>
-							<li>Reread <?= $item['reread'] ?> times</li>
+						<?php if ($item['reread'] > 0): ?>
+							<li>Reread <?= $_->formatReconsumeCount((int) $item['reread']) ?></li>
 						<?php endif ?>
-						<?php foreach(['rereading'] as $attr): ?>
-							<?php if($item[$attr]): ?>
-	                            <li><?= ucfirst($attr); ?></li>
-							<?php endif ?>
-						<?php endforeach ?>
+						<?php if ($item['rereading']): ?>
+							<li>Rereading</li>
+						<?php endif ?>
 	                    </ul>
 					</td>
 					<td><?= $item['manga']['type'] ?></td>

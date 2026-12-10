@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -33,18 +33,24 @@ final class PersonTransformer extends AbstractTransformer
 	{
 		$item = (array) $item;
 		$data = $item['data']['findPersonBySlug'] ?? [];
-		$canonicalName = $data['names']['localized'][$data['names']['canonical']] ?? array_shift(
-			$data['names']['localized'],
-		);
+		if (! is_array($data) || $data === [])
+		{
+			return Person::from([]);
+		}
+
+		$localized = is_array($data['names']['localized'] ?? null) ? $data['names']['localized'] : [];
+		$canonicalKey = $data['names']['canonical'] ?? '';
+		$localizedCopy = $localized;
+		$canonicalName = $localized[$canonicalKey] ?? array_shift($localizedCopy) ?? '';
 
 		$orgData = $this->organizeData($data);
 
 		return Person::from([
-			'id' => $data['id'],
+			'id' => $data['id'] ?? '',
 			'name' => $canonicalName,
-			'birthday' => $data['birthday'],
+			'birthday' => $data['birthday'] ?? null,
 			'image' => Kitsu::getImage($data),
-			'names' => array_diff($data['names']['localized'], [$canonicalName]),
+			'names' => array_diff($localized, [$canonicalName]),
 			'description' => $data['description']['en'] ?? '',
 			'characters' => $orgData['characters'],
 			'staff' => $orgData['staff'],
@@ -78,7 +84,7 @@ final class PersonTransformer extends AbstractTransformer
 
 			foreach ($data['mediaStaff']['nodes'] as $staffing)
 			{
-				if ($staffing['media'] === [])
+				if (! is_array($staffing['media'] ?? null) || $staffing['media'] === [])
 				{
 					continue;
 				}
@@ -111,10 +117,15 @@ final class PersonTransformer extends AbstractTransformer
 					continue;
 				}
 
-				$character = $voicing['mediaCharacter']['character'] ?? [];
+				$character = $voicing['mediaCharacter']['character'] ?? null;
+				$rawMedia = $voicing['mediaCharacter']['media'] ?? null;
+				if (! is_array($character) || ! isset($character['id']) || ! is_array($rawMedia))
+				{
+					continue;
+				}
+
 				$charId = $character['id'];
-				$rawMedia = $voicing['mediaCharacter']['media'];
-				$role = strtolower($voicing['mediaCharacter']['role']);
+				$role = strtolower((string) ($voicing['mediaCharacter']['role'] ?? ''));
 
 				$media = [
 					'id' => $rawMedia['id'],

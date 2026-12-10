@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -74,14 +74,14 @@ final class UpdateThumbnails extends ClearThumbnails
 	 */
 	public function getImageList(): array
 	{
-		$animeIds = array_map(
+		$animeIds = array_values(array_map(
 			static fn ($item) => $item['media']['id'],
 			$this->kitsuModel->getThumbList('ANIME'),
-		);
-		$mangaIds = array_map(
+		));
+		$mangaIds = array_values(array_map(
 			static fn ($item) => $item['media']['id'],
 			$this->kitsuModel->getThumbList('MANGA'),
-		);
+		));
 
 		return [
 			'anime' => $animeIds,

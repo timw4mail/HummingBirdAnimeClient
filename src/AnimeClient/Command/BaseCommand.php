@@ -8,34 +8,19 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
 namespace Aviat\AnimeClient\Command;
 
-use Aura\Router\RouterContainer;
-use Aura\Session\SessionFactory;
-use Aviat\AnimeClient\API\Anilist;
 use Aviat\AnimeClient\API\CacheTrait;
-use Aviat\AnimeClient\API\Kitsu;
-use Aviat\AnimeClient\Model;
-use Aviat\AnimeClient\RenderHelper;
-use Aviat\AnimeClient\UrlGenerator;
-use Aviat\AnimeClient\Util;
-use Aviat\Banker\Teller;
-use Aviat\Ion\Config;
-use Aviat\Ion\Di\Container;
+use Aviat\AnimeClient\Types\Config as ConfigType;
 use Aviat\Ion\Di\ContainerAware;
 use Aviat\Ion\Di\ContainerInterface;
 use ConsoleKit\Colors;
 use ConsoleKit\Command;
 use ConsoleKit\Widgets\Box;
-use Laminas\Diactoros\Response;
-use Laminas\Diactoros\ServerRequestFactory;
-use Monolog\Formatter\JsonFormatter;
-use Monolog\Handler\RotatingFileHandler;
-use Monolog\Logger;
 
 use function Aviat\AnimeClient\loadConfig;
 use function Aviat\AnimeClient\loadTomlFile;
@@ -143,8 +128,11 @@ abstract class BaseCommand extends Command
 			: [];
 
 		$configArray = array_replace_recursive($baseConfig, $config, $overrideConfig);
+		$checkedConfig = ConfigType::check($configArray);
 
-		return $this->_di($configArray, $APP_DIR);
+		$di = require "{$APP_DIR}/bootstrap.php";
+
+		return $di(is_array($checkedConfig) ? $checkedConfig : $configArray);
 	}
 
 	private function _line(
@@ -167,118 +155,5 @@ abstract class BaseCommand extends Command
 		// @phpstan-ignore-next-line
 		$message = Colors::colorize($message, $fgColor, $bgColor);
 		$this->getConsole()->writeln($message);
-	}
-
-	/**
-	 * @param array<string, mixed> $configArray
-	 * @param string $APP_DIR
-	 * @return ContainerInterface
-	 */
-	private function _di(array $configArray, string $APP_DIR): ContainerInterface
-	{
-		$container = new Container();
-
-		// -------------------------------------------------------------------------
-		// Logging
-		// -------------------------------------------------------------------------
-
-		$appLogger = new Logger('animeclient');
-		$appLogger->pushHandler(new RotatingFileHandler(
-			$APP_DIR . '/logs/app-cli.log',
-			2,
-			Logger::WARNING,
-		));
-
-		$container->setLogger($appLogger);
-
-		foreach ([
-			'kitsu-request',
-			'anilist-request',
-			'anilist-request-cli',
-			'kitsu-request-cli',
-		] as $channel)
-		{
-			$logger = new Logger($channel);
-			$handler = new RotatingFileHandler("{$APP_DIR}/logs/{$channel}.log", 2, Logger::WARNING);
-			$handler->setFormatter(new JsonFormatter());
-			$logger->pushHandler($handler);
-
-			$container->setLogger($logger, $channel);
-		}
-
-		// Create Config Object
-		$container->set('config', static fn () => new Config($configArray));
-
-		// Create Cache Object
-		$container->set('cache', static function ($container): Teller {
-			$logger = $container->getLogger();
-			$config = $container->get('config')->get('cache');
-
-			return new Teller($config, $logger);
-		});
-
-		// Create Aura Router Object
-		$container->set('aura-router', static fn () => new RouterContainer());
-
-		// Create Request/Response Objects
-		// @mago-expect lint:no-global
-		$container->set('request', static fn () => ServerRequestFactory::fromGlobals(
-			$GLOBALS['_SERVER'],
-			$_GET,
-			$_POST,
-			$_COOKIE,
-			$_FILES,
-		));
-		$container->set('response', static fn () => new Response());
-
-		// Create session Object
-		$container->set('session', static fn () => new SessionFactory()->newInstance($_COOKIE));
-
-		// Models
-		$container->set('kitsu-model', static function (\Aviat\Ion\Di\ContainerInterface $container): Kitsu\Model {
-			$requestBuilder = new Kitsu\RequestBuilder($container);
-			$requestBuilder->setLogger($container->getLogger('kitsu-request'));
-
-			$listItem = new Kitsu\ListItem();
-			$listItem->setContainer($container);
-			$listItem->setRequestBuilder($requestBuilder);
-
-			$model = new Kitsu\Model($listItem);
-			$model->setContainer($container);
-			$model->setRequestBuilder($requestBuilder);
-
-			$cache = $container->get('cache');
-			$model->setCache($cache);
-
-			return $model;
-		});
-		$container->set('anilist-model', static function (\Aviat\Ion\Di\ContainerInterface $container): Anilist\Model {
-			$requestBuilder = new Anilist\RequestBuilder($container);
-			$requestBuilder->setLogger($container->getLogger('anilist-request'));
-
-			$listItem = new Anilist\ListItem();
-			$listItem->setContainer($container);
-			$listItem->setRequestBuilder($requestBuilder);
-
-			$model = new Anilist\Model($listItem);
-			$model->setContainer($container);
-			$model->setRequestBuilder($requestBuilder);
-
-			return $model;
-		});
-		$container->set('settings-model', static function (\Aviat\Ion\Di\ContainerInterface $container): Model\Settings {
-			$model = new Model\Settings($container->get('config'));
-			$model->setContainer($container);
-
-			return $model;
-		});
-
-		// Miscellaneous Classes
-		$container->setSimple('util', Util::class);
-		$container->setSimple('auth', Kitsu\Auth::class);
-		$container->setSimple('url-generator', UrlGenerator::class);
-		$container->setSimple('render-helper', RenderHelper::class);
-
-		return $container;
 	}
 }

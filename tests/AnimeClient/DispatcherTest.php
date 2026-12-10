@@ -8,23 +8,30 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
 namespace Aviat\AnimeClient\Tests;
 
-use Aura\Router\Route;
+use Aviat\AnimeClient\API\FailedResponseException;
 use Aviat\AnimeClient\Controller;
 use Aviat\AnimeClient\Dispatcher;
+use Aviat\AnimeClient\UnauthorizedException;
 use Aviat\AnimeClient\UrlGenerator;
 use Aviat\Ion\Config;
 use Aviat\Ion\Di\ContainerInterface;
+use Aviat\Ion\Friend;
+use Aviat\Ion\Router\FailureReason;
+use Aviat\Ion\Router\MatchedRoute;
+use Aviat\Ion\Router\Route;
+use Aviat\Ion\Router\Router;
 use InvalidArgumentException;
 use JetBrains\PhpStorm\ArrayShape;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * @internal
@@ -34,17 +41,16 @@ final class DispatcherTest extends AnimeClientTestCase
 {
 	protected ContainerInterface $container;
 
-	protected $router;
+	protected Dispatcher $router;
 
-	protected $config;
+	protected Config $config;
 
-	protected $urlGenerator;
+	protected UrlGenerator $urlGenerator;
 
-	protected function doSetUp($config, $uri, $host): void
+	protected function doSetUp(array $config, string $uri, string $host, string $method = 'GET'): void
 	{
-		// Set up the environment
 		$GLOBALS['_SERVER'] = array_merge($GLOBALS['_SERVER'], [
-			'REQUEST_METHOD' => 'GET',
+			'REQUEST_METHOD' => $method,
 			'REQUEST_URI' => $uri,
 			'PATH_INFO' => $uri,
 			'HTTP_HOST' => $host,
@@ -62,11 +68,6 @@ final class DispatcherTest extends AnimeClientTestCase
 
 		if (! empty($config))
 		{
-			if (! array_key_exists('routes', $config))
-			{
-				$config['routes'] = [];
-			}
-
 			if (! array_key_exists('cache', $config))
 			{
 				$config['cache'] = [
@@ -117,124 +118,56 @@ final class DispatcherTest extends AnimeClientTestCase
 
 	public static function dataRoute(): array
 	{
-		$defaultConfig = [
-			'routes' => [
-				'login_form' => [
-					'path' => '/login',
-					'action' => 'login',
-					'verb' => 'get',
-				],
-				'watching' => [
-					'path' => '/anime/watching{/view}',
-					'action' => 'anime_list',
-					'params' => [
-						'type' => 'currently-watching',
-					],
-					'tokens' => [
-						'view' => '[a-z_]+',
-					],
-				],
-				'plan_to_read' => [
-					'path' => '/manga/plan_to_read{/view}',
-					'action' => 'manga_list',
-					'params' => [
-						'type' => 'Plan to Read',
-					],
-					'tokens' => [
-						'view' => '[a-z_]+',
-					],
-				],
-			],
-			'config' => [
-				'anime_path' => 'anime',
-				'manga_path' => 'manga',
-				'default_list' => 'anime',
-			],
-		];
-
-		$data = [
+		return [
 			'anime_default_routing_manga' => [
-				'config' => $defaultConfig,
+				'config' => ['default_list' => 'anime'],
 				'controller' => 'manga',
 				'host' => 'localhost',
 				'uri' => '/manga/plan_to_read',
 			],
 			'manga_default_routing_anime' => [
-				'config' => $defaultConfig,
+				'config' => ['default_list' => 'manga'],
 				'controller' => 'anime',
 				'host' => 'localhost',
 				'uri' => '/anime/watching',
 			],
 			'anime_default_routing_anime' => [
-				'config' => $defaultConfig,
+				'config' => ['default_list' => 'anime'],
 				'controller' => 'anime',
 				'host' => 'localhost',
 				'uri' => '/anime/watching',
 			],
 			'manga_default_routing_manga' => [
-				'config' => $defaultConfig,
+				'config' => ['default_list' => 'manga'],
 				'controller' => 'manga',
 				'host' => 'localhost',
 				'uri' => '/manga/plan_to_read',
 			],
 		];
-
-		$data['manga_default_routing_anime']['config']['default_list'] = 'manga';
-		$data['manga_default_routing_manga']['config']['default_list'] = 'manga';
-
-		return $data;
 	}
 
-	#[\PHPUnit\Framework\Attributes\DataProvider('dataRoute')]
-	public function testRoute(mixed $config, mixed $controller, mixed $host, mixed $uri): void
+	#[DataProvider('dataRoute')]
+	public function testRoute(array $config, string $controller, string $host, string $uri): void
 	{
 		$this->doSetUp($config, $uri, $host);
 
 		$request = $this->container->get('request');
 
-		// Check route setup
-		$this->assertSame($config['routes'], $this->config->get('routes'), 'Incorrect route path');
 		$this->assertIsArray($this->router->getOutputRoutes());
-
-		// Check environment variables
 		$this->assertSame($uri, $request->getServerParams()['REQUEST_URI']);
 		$this->assertSame($host, $request->getServerParams()['HTTP_HOST']);
-
-		// Make sure the route is an anime type
-		//$this->assertTrue($matcher->count() > 0, '0 routes');
 		$this->assertSame($controller, $this->router->getController(), 'Incorrect Route type');
 
-		// Make sure the route matches, by checking that it is actually an object
 		$route = $this->router->getRoute();
-		$this->assertInstanceOf(Route::class, $route, 'Route is invalid, not matched');
+		$this->assertInstanceOf(MatchedRoute::class, $route, 'Route is invalid, not matched');
 	}
 
 	public function testDefaultRoute(): void
 	{
 		$config = [
-			'config' => [
-				'anime_path' => 'anime',
-				'manga_path' => 'manga',
-				'default_anime_list_path' => 'watching',
-				'default_manga_list_path' => 'all',
-				'default_list' => 'manga',
-			],
-			'routes' => [
-				'login_form' => [
-					'path' => '/login',
-					'action' => ['login'],
-					'verb' => 'get',
-				],
-				'index' => [
-					'path' => '/',
-					'action' => ['redirect'],
-					'params' => [
-						'url' => '', // Determined by config
-						'code' => '301',
-						'type' => 'manga',
-					],
-				],
-			],
+			'default_anime_list_path' => 'watching',
+			'default_manga_list_path' => 'all',
+			'default_list' => 'manga',
 		];
 
 		$this->expectException(InvalidArgumentException::class);
@@ -254,7 +187,7 @@ final class DispatcherTest extends AnimeClientTestCase
 		$this->urlGenerator->defaultUrl('foo');
 	}
 
-	#[ArrayShape(['controller_list_sanity_check' => 'array', 'empty_controller_list' => 'array'])]
+	#[ArrayShape(['controller_list_sanity_check' => 'array'])]
 	public static function dataGetControllerList(): array
 	{
 		$expectedList = [
@@ -273,106 +206,58 @@ final class DispatcherTest extends AnimeClientTestCase
 		return [
 			'controller_list_sanity_check' => [
 				'config' => [
-					'anime_path' => 'anime',
-					'manga_path' => 'manga',
 					'default_anime_list_path' => 'watching',
 					'default_manga_list_path' => 'all',
 					'default_list' => 'manga',
-					'routes' => [],
-				],
-				'expected' => $expectedList,
-			],
-			'empty_controller_list' => [
-				'config' => [
-					'anime_path' => 'anime',
-					'manga_path' => 'manga',
-					'default_anime_path' => '/anime/watching',
-					'default_manga_path' => '/manga/all',
-					'default_list' => 'manga',
-					'routes' => [],
 				],
 				'expected' => $expectedList,
 			],
 		];
 	}
 
-	#[\PHPUnit\Framework\Attributes\DataProvider('dataGetControllerList')]
+	#[DataProvider('dataGetControllerList')]
 	public function testGetControllerList(array $config, array $expected): void
 	{
 		$this->doSetUp($config, '/', 'localhost');
 		$this->assertEquals($expected, $this->router->getControllerList());
 	}
 
-	public function testSetupRoutesWithExplicitMissingController(): void
-	{
-		$config = [
-			'routes' => [
-				'test' => [
-					'path' => '/test',
-					'controller' => 'missing-controller',
-					'action' => 'index',
-				],
-			],
-			'config' => [
-				'default_list' => 'anime',
-			],
-		];
-		$this->doSetUp($config, '/test', 'localhost');
-
-		$friend = new \Aviat\Ion\Friend($this->router);
-
-		// The loop in setupRoutes iterates over $this->routes
-		// We need to ensure it's set correctly
-		$friend->routes = $config['routes'];
-		$routes = $friend->setupRoutes();
-
-		$this->assertEquals(\Aviat\AnimeClient\DEFAULT_CONTROLLER, $routes[0]->defaults['controller']);
-	}
-
 	public function testInvokeNoRoute(): void
 	{
 		$config = [
-			'config' => [
-				'default_list' => 'anime',
-				'default_anime_list_path' => 'watching',
-			],
+			'default_list' => 'anime',
+			'default_anime_list_path' => 'watching',
 		];
 		$this->doSetUp($config, '/not-found', 'localhost');
 
-		$mockController = new \Aviat\AnimeClient\Tests\MockInvokeController($this->container);
+		$mockController = new MockInvokeController($this->container);
 		$this->container->setSimple(
-			\Aviat\AnimeClient\Controller\Misc::class,
-			\Aviat\AnimeClient\Controller\Misc::class,
+			Controller\Misc::class,
+			Controller\Misc::class,
 		);
-		$this->container->setInstance(\Aviat\AnimeClient\Controller\Misc::class, $mockController);
-		$this->container->setSimple('misc', \Aviat\AnimeClient\Controller\Misc::class);
+		$this->container->setInstance(Controller\Misc::class, $mockController);
+		$this->container->setSimple('misc', Controller\Misc::class);
 		$this->container->setInstance('misc', $mockController);
 
-		$matcher = $this->createMock(\Aura\Router\Matcher::class);
-		$matcher->method('match')->willReturn(false);
-		$matcher->method('getFailedRoute')->willReturn(null);
+		MockInvokeController::$notFoundCalled = false;
 
-		$dispatcherFriend = new \Aviat\Ion\Friend($this->router);
-		$dispatcherFriend->matcher = $matcher;
-		$dispatcherFriend->container = $this->container;
-
-		$this->expectException(\RuntimeException::class);
-		$this->expectExceptionMessage('Bypass exit');
-
+		ob_start();
 		$this->router->__invoke();
+		ob_end_clean();
+
+		$this->assertTrue(MockInvokeController::$notFoundCalled);
 	}
 
 	public function testGetErrorParamsNotFound(): void
 	{
 		$config = [
-			'routes' => [],
-			'config' => [
-				'default_list' => 'anime',
-			],
+			'default_list' => 'anime',
 		];
 		$this->doSetUp($config, '/not-found', 'localhost');
 
-		$friend = new \Aviat\Ion\Friend($this->router);
+		$this->assertNull($this->router->getRoute());
+
+		$friend = new Friend($this->router);
 		$errorParams = $friend->getErrorParams();
 
 		$this->assertEquals(\Aviat\AnimeClient\NOT_FOUND_METHOD, $errorParams['action_method']);
@@ -381,38 +266,43 @@ final class DispatcherTest extends AnimeClientTestCase
 	public function testCallNotFound(): void
 	{
 		$this->doSetUp([], '/not-found', 'localhost');
-		$friend = new \Aviat\Ion\Friend($this->router);
+		$friend = new Friend($this->router);
 
 		$model = $this->createMock(\Aviat\AnimeClient\API\Kitsu\Model::class);
 		$this->container->setInstance('kitsu-model', $model);
 
-		$this->expectException(\RuntimeException::class);
-		$this->expectExceptionMessage('Bypass exit');
+		MockInvokeController::$notFoundCalled = false;
 
-		$friend->call(\Aviat\AnimeClient\Tests\MockInvokeController::class, 'notFound', []);
+		ob_start();
+		$friend->call(MockInvokeController::class, 'notFound', []);
+		ob_end_clean();
+
+		$this->assertTrue(MockInvokeController::$notFoundCalled);
 	}
 
 	public function testGetRoute(): void
 	{
 		$this->doSetUp([], '/anime/watching', 'localhost');
 		$route = $this->router->getRoute();
-		$this->assertNotFalse($route);
+		$this->assertInstanceOf(MatchedRoute::class, $route);
+		$this->assertSame('anime.list', $route->name);
+		$this->assertSame(['status' => 'watching'], $route->params);
 	}
 
 	public function testCallFailedResponseException(): void
 	{
 		$this->doSetUp([], '/', 'localhost');
 
-		$friend = new \Aviat\Ion\Friend($this->router);
+		$friend = new Friend($this->router);
 		$friend->container = $this->container;
 
 		$this->container->setSimple(
-			\Aviat\AnimeClient\Tests\MockErrorController::class,
-			\Aviat\AnimeClient\Tests\MockErrorController::class,
+			MockErrorController::class,
+			MockErrorController::class,
 		);
 
 		ob_start();
-		$friend->call(\Aviat\AnimeClient\Tests\MockErrorController::class, 'throwError', []);
+		$friend->call(MockErrorController::class, 'throwError', []);
 		ob_get_clean();
 
 		$this->assertTrue(true);
@@ -420,123 +310,102 @@ final class DispatcherTest extends AnimeClientTestCase
 
 	public function testGetErrorParams405(): void
 	{
-		$this->doSetUp([], '/', 'localhost');
+		$this->doSetUp([], '/login', 'localhost', 'DELETE');
 
-		$matcher = $this->createMock(\Aura\Router\Matcher::class);
+		$this->assertNull($this->router->getRoute());
 
-		// Use real Route object instead of mock to correctly test failedRule
-		$route = new \Aura\Router\Route();
-		$routeFriend = new \Aviat\Ion\Friend($route);
-		$routeFriend->failedRule = \Aura\Router\Rule\Allows::class;
-
-		$matcher->method('getFailedRoute')->willReturn($route);
-
-		$friend = new \Aviat\Ion\Friend($this->router);
-		$friend->matcher = $matcher;
-
+		$friend = new Friend($this->router);
 		$errorParams = $friend->getErrorParams();
 		$this->assertEquals(405, $errorParams['params']['http_code']);
 		$this->assertEquals('errorPage', $errorParams['action_method']);
 	}
 
-	public function testGetErrorParams406(): void
-	{
-		$this->doSetUp([], '/', 'localhost');
-
-		$matcher = $this->createMock(\Aura\Router\Matcher::class);
-
-		// Use real Route object instead of mock to correctly test failedRule
-		$route = new \Aura\Router\Route();
-		$routeFriend = new \Aviat\Ion\Friend($route);
-		$routeFriend->failedRule = \Aura\Router\Rule\Accepts::class;
-
-		$matcher->method('getFailedRoute')->willReturn($route);
-
-		$friend = new \Aviat\Ion\Friend($this->router);
-		$friend->matcher = $matcher;
-
-		$errorParams = $friend->getErrorParams();
-		$this->assertEquals(406, $errorParams['params']['http_code']);
-		$this->assertEquals('errorPage', $errorParams['action_method']);
-	}
-
 	public function testGetOutputRoutes(): void
 	{
-		$this->doSetUp(
-			$this->dataRoute()['anime_default_routing_anime']['config'],
-			'/anime/watching',
-			'localhost',
-		);
+		$this->doSetUp([], '/anime/watching', 'localhost');
 		$routes = $this->router->getOutputRoutes();
 		$this->assertNotEmpty($routes);
+		$this->assertArrayHasKey('anime.list', $routes);
+		$this->assertArrayHasKey('login', $routes);
 	}
 
 	public function testGetControllerAnime(): void
 	{
-		$this->doSetUp(['config' => ['default_list' => 'anime']], '/anime/watching', 'localhost');
+		$this->doSetUp(['default_list' => 'anime'], '/anime/watching', 'localhost');
 		$this->assertEquals('anime', $this->router->getController());
 	}
 
 	public function testGetControllerManga(): void
 	{
-		$this->doSetUp(['config' => ['default_list' => 'manga']], '/manga/reading', 'localhost');
+		$this->doSetUp(['default_list' => 'manga'], '/manga/reading', 'localhost');
 		$this->assertEquals('manga', $this->router->getController());
 	}
 
 	public function testGetControllerDefault(): void
 	{
-		$this->doSetUp(['config' => ['default_list' => 'anime']], '/', 'localhost');
+		$this->doSetUp(['default_list' => 'anime'], '/', 'localhost');
 		$this->assertEquals('anime', $this->router->getController());
 	}
 
-	public function testProcessRouteWithTokens(): void
+	public function testRouteMatchingWithTokens(): void
 	{
-		$config = [
-			'routes' => [
-				'test' => [
-					'path' => '/test/{id}',
-					'controller' => 'anime',
-					'action' => 'details',
-					'tokens' => [
-						'id' => '[0-9]+',
-					],
-				],
-			],
-			'config' => [
-				'default_list' => 'anime',
-			],
-		];
-		$this->doSetUp($config, '/test/123', 'localhost');
+		$this->doSetUp([], '/test/123', 'localhost');
+
+		$router = new Router();
+		$router->addRoute(new Route(
+			name: 'test',
+			path: '/test/{id}',
+			verb: 'get',
+			controller: Controller\Anime::class,
+			action: 'details',
+			tokens: ['id' => '[0-9]+'],
+		));
+		$this->container->setInstance('router', $router);
+		$this->router = new Dispatcher($this->container);
 
 		$route = $this->router->getRoute();
-		$this->assertNotFalse($route);
-
-		$friend = new \Aviat\Ion\Friend($this->router);
-		$parsed = $friend->processRoute(new \Aviat\Ion\Friend($route));
-
-		$this->assertEquals('123', $parsed['params']['id']);
+		$this->assertInstanceOf(MatchedRoute::class, $route);
+		$this->assertSame('123', $route->params['id']);
+		$this->assertSame(Controller\Anime::class, $route->controller);
+		$this->assertSame('details', $route->action);
 	}
 
-	public function testProcessRouteMissingController(): void
+	public function testCallUnauthorizedException(): void
 	{
-		$this->expectException(\LogicException::class);
 		$this->doSetUp([], '/', 'localhost');
-		$friend = new \Aviat\Ion\Friend($this->router);
-		$route = $this->createMock(Route::class);
-		$routeFriend = new \Aviat\Ion\Friend($route);
-		$routeFriend->attributes = [];
-		$friend->processRoute($routeFriend);
+
+		$friend = new Friend($this->router);
+		$friend->container = $this->container;
+
+		$defaultController = $this->createMock(Controller\Misc::class);
+		$defaultController
+			->expects($this->once())
+			->method('errorPage')
+			->with(403, 'Forbidden', $this->stringContains('log in'));
+
+		$this->container->set(\Aviat\AnimeClient\DEFAULT_CONTROLLER, static fn () => $defaultController);
+		$this->container->setSimple(
+			MockErrorController::class,
+			MockErrorController::class,
+		);
+
+		$friend->call(MockErrorController::class, 'throwUnauthorized', []);
 	}
 }
 
 /**
  * Mock controller for testing FailedResponseException
  */
-class MockErrorController extends \Aviat\AnimeClient\Controller\Misc
+class MockErrorController extends Controller\Misc
 {
 	public function throwError(): void
 	{
-		throw new \Aviat\AnimeClient\API\FailedResponseException();
+		throw new FailedResponseException();
+	}
+
+	public function throwUnauthorized(): void
+	{
+		throw new UnauthorizedException('Forbidden', 403);
 	}
 
 	public function notFound(
@@ -547,9 +416,11 @@ class MockErrorController extends \Aviat\AnimeClient\Controller\Misc
 	}
 }
 
-class MockInvokeController extends \Aviat\AnimeClient\Controller\Misc
+class MockInvokeController extends Controller\Misc
 {
 	public bool $redirected = false;
+
+	public static bool $notFoundCalled = false;
 
 	#[\Override]
 	public function redirectToDefaultRoute(): void
@@ -562,6 +433,7 @@ class MockInvokeController extends \Aviat\AnimeClient\Controller\Misc
 		string $title = 'Sorry, page not found',
 		string $message = 'Page Not Found',
 	): never {
+		self::$notFoundCalled = true;
 		throw new \RuntimeException('Bypass exit');
 	}
 }

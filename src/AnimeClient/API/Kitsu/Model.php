@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -17,6 +17,7 @@ namespace Aviat\AnimeClient\API\Kitsu;
 use Aviat\AnimeClient\API\CacheTrait;
 use Aviat\AnimeClient\API\Enum\AnimeWatchingStatus\Kitsu as KitsuWatchingStatus;
 use Aviat\AnimeClient\API\Enum\MangaReadingStatus\Kitsu as KitsuReadingStatus;
+use Aviat\AnimeClient\API\FailedResponseException;
 use Aviat\AnimeClient\API\Kitsu\Enum\MediaStatus;
 use Aviat\AnimeClient\API\Kitsu\Transformer\AnimeHistoryTransformer;
 use Aviat\AnimeClient\API\Kitsu\Transformer\AnimeListTransformer;
@@ -35,6 +36,8 @@ use Aviat\AnimeClient\Types\MangaListItem;
 use Aviat\AnimeClient\Types\MangaPage;
 use Aviat\Ion\Di\ContainerAware;
 use Aviat\Ion\Json;
+use Aviat\Ion\JsonException;
+use Throwable;
 
 use function Aviat\AnimeClient\getApiClient;
 
@@ -59,6 +62,8 @@ final class Model
 
 	private MangaTransformer $mangaTransformer;
 
+	private null|string $cachedUserId = null;
+
 	/**
 	 * Constructor
 	 */
@@ -76,23 +81,46 @@ final class Model
 	 */
 	public function authenticate(string $username, string $password): array|false
 	{
-		// K::AUTH_URL
-		$response = $this->requestBuilder->getResponse('POST', K::AUTH_URL, [
-			'headers' => [
-				'accept' => null,
-				'Content-type' => 'application/x-www-form-urlencoded',
-				'client_id' => null,
-				'client_secret' => null,
-			],
-			'form_params' => [
-				'grant_type' => 'password',
-				'username' => $username,
-				'password' => $password,
-			],
-		]);
-		$data = Json::decode($response->getBody()->buffer());
+		try
+		{
+			$response = $this->requestBuilder->getResponse('POST', K::AUTH_URL, [
+				'headers' => [
+					'accept' => null,
+					'Content-type' => 'application/x-www-form-urlencoded',
+					'client_id' => null,
+					'client_secret' => null,
+				],
+				'form_params' => [
+					'grant_type' => 'password',
+					'username' => $username,
+					'password' => $password,
+				],
+			]);
 
-		if (array_key_exists('access_token', $data))
+			$status = $response->getStatus();
+			$rawBody = $response->getBody()->buffer();
+
+			if ($status < 200 || $status >= 300)
+			{
+				$this->container->getLogger('kitsu-request')?->warning('Kitsu authentication failed', [
+					'status' => $status,
+				]);
+
+				return false;
+			}
+
+			$data = Json::decode($rawBody);
+		}
+		catch (Throwable $e)
+		{
+			$this->container->getLogger('kitsu-request')?->error('Kitsu authentication error', [
+				'exception' => $e->getMessage(),
+			]);
+
+			return false;
+		}
+
+		if (is_array($data) && array_key_exists('access_token', $data))
 		{
 			return $data;
 		}
@@ -107,20 +135,44 @@ final class Model
 	 */
 	public function reAuthenticate(string $token): array|false
 	{
-		$response = $this->requestBuilder->getResponse('POST', K::AUTH_URL, [
-			'headers' => [
-				'accept' => null,
-				'Content-type' => 'application/x-www-form-urlencoded',
-				'Accept-encoding' => '*',
-			],
-			'form_params' => [
-				'grant_type' => 'refresh_token',
-				'refresh_token' => $token,
-			],
-		]);
-		$data = Json::decode($response->getBody()->buffer());
+		try
+		{
+			$response = $this->requestBuilder->getResponse('POST', K::AUTH_URL, [
+				'headers' => [
+					'accept' => null,
+					'Content-type' => 'application/x-www-form-urlencoded',
+					'Accept-encoding' => '*',
+				],
+				'form_params' => [
+					'grant_type' => 'refresh_token',
+					'refresh_token' => $token,
+				],
+			]);
 
-		if (array_key_exists('access_token', $data))
+			$status = $response->getStatus();
+			$rawBody = $response->getBody()->buffer();
+
+			if ($status < 200 || $status >= 300)
+			{
+				$this->container->getLogger('kitsu-request')?->warning('Kitsu re-authentication failed', [
+					'status' => $status,
+				]);
+
+				return false;
+			}
+
+			$data = Json::decode($rawBody);
+		}
+		catch (Throwable $e)
+		{
+			$this->container->getLogger('kitsu-request')?->error('Kitsu re-authentication error', [
+				'exception' => $e->getMessage(),
+			]);
+
+			return false;
+		}
+
+		if (is_array($data) && array_key_exists('access_token', $data))
 		{
 			return $data;
 		}
@@ -130,6 +182,8 @@ final class Model
 
 	/**
 	 * Get the userid for a username from Kitsu
+	 *
+	 * @throws FailedResponseException
 	 */
 	public function getUserIdByUsername(null|string $username = null): string
 	{
@@ -138,8 +192,10 @@ final class Model
 			$username = $this->getUsername();
 		}
 
-		return $this->getCached(
-			K::AUTH_USER_ID_KEY,
+		$cacheKey = K::AUTH_USER_ID_KEY . '-' . strtolower($username);
+
+		$userId = $this->getCached(
+			$cacheKey,
 			function (string $username) {
 				$data = $this->requestBuilder->runQuery('GetUserId', [
 					'slug' => $username,
@@ -149,6 +205,13 @@ final class Model
 			},
 			[$username],
 		);
+
+		if (! is_string($userId) || $userId === '')
+		{
+			throw new FailedResponseException("Unable to resolve Kitsu user ID for '{$username}'");
+		}
+
+		return $userId;
 	}
 
 	/**
@@ -276,7 +339,7 @@ final class Model
 			$data = $this->getList(MediaType::ANIME, $status);
 
 			// Bail out on no data
-			if ($data === null || $data === [])
+			if ($data === [])
 			{
 				return [];
 			}
@@ -320,6 +383,11 @@ final class Model
 
 		foreach ($statuses as $status)
 		{
+			if (! is_string($status) || ! array_key_exists($status, AnimeWatchingStatus::KITSU_TO_TITLE))
+			{
+				continue;
+			}
+
 			$mappedStatus = AnimeWatchingStatus::KITSU_TO_TITLE[$status];
 			$output[$mappedStatus] = $this->getAnimeList($status);
 		}
@@ -449,6 +517,11 @@ final class Model
 
 		foreach ($statuses as $status)
 		{
+			if (! is_string($status) || ! array_key_exists($status, MangaReadingStatus::KITSU_TO_TITLE))
+			{
+				continue;
+			}
+
 			$mappedStatus = MangaReadingStatus::KITSU_TO_TITLE[$status];
 			$output[$mappedStatus] = $this->getMangaList($status);
 		}
@@ -473,33 +546,49 @@ final class Model
 			'query' => $query,
 		]);
 
-		$nodes = $raw['data']["search{$uType}ByTitle"]['nodes'];
+		$nodes = $raw['data']["search{$uType}ByTitle"]['nodes'] ?? [];
+		if (! is_array($nodes))
+		{
+			return [];
+		}
+
 		$data = [];
 
 		foreach ($nodes as $item)
 		{
+			if (! is_array($item))
+			{
+				continue;
+			}
+
 			$searchItem = [
-				'id' => $item['id'],
-				'slug' => $item['slug'],
+				'id' => $item['id'] ?? '',
+				'slug' => $item['slug'] ?? '',
 				'coverImage' => K::getPosterImage($item),
-				'canonicalTitle' => $item['titles']['canonical'],
-				'titles' => array_values(K::getTitles($item['titles'])),
-				'libraryEntry' => $item['myLibraryEntry'],
+				'canonicalTitle' => $item['titles']['canonical'] ?? '',
+				'titles' => K::getTitles($item['titles'] ?? []),
+				'libraryEntry' => $item['myLibraryEntry'] ?? null,
 			];
 
 			// Search for External mapping
-			if (is_array($item['mappings']['nodes']))
+			$mappingNodes = $item['mappings']['nodes'] ?? null;
+			if (is_array($mappingNodes))
 			{
-				foreach ($item['mappings']['nodes'] as $mapping)
+				foreach ($mappingNodes as $mapping)
 				{
-					if ($mapping['externalSite'] === 'ANILIST_' . strtoupper($type))
+					if (! is_array($mapping))
 					{
-						$searchItem['anilist_id'] = $mapping['externalId'];
+						continue;
 					}
 
-					if ($mapping['externalSite'] === 'MYANIMELIST_' . strtoupper($type))
+					if (($mapping['externalSite'] ?? null) === 'ANILIST_' . strtoupper($type))
 					{
-						$searchItem['mal_id'] = $mapping['externalId'];
+						$searchItem['anilist_id'] = $mapping['externalId'] ?? null;
+					}
+
+					if (($mapping['externalSite'] ?? null) === 'MYANIMELIST_' . strtoupper($type))
+					{
+						$searchItem['mal_id'] = $mapping['externalId'] ?? null;
 					}
 				}
 			}
@@ -534,13 +623,14 @@ final class Model
 	public function getListItem(string $listId): AnimeListItem|MangaListItem|array
 	{
 		$baseData = $this->listItem->get($listId);
-		if ($baseData['data']['findLibraryEntryById'] === [])
+		$entry = $baseData['data']['findLibraryEntryById'] ?? null;
+		if (! is_array($entry) || $entry === [])
 		{
 			// We need to get the errors...
 			return $baseData;
 		}
 
-		return new LibraryEntryTransformer()->transform($baseData['data']['findLibraryEntryById']);
+		return new LibraryEntryTransformer()->transform($entry);
 	}
 
 	/**
@@ -591,7 +681,7 @@ final class Model
 			$statusPages[] = $this->getZippedList($queryName, $type, $status);
 		}
 
-		return array_merge(...$statusPages);
+		return array_values(array_merge(...$statusPages));
 	}
 
 	/**
@@ -655,28 +745,91 @@ final class Model
 			}
 
 			$request = $this->requestBuilder->queryRequest($queryName, $vars);
-			$response = getApiClient()->request($request);
-			$json = $response->getBody()->buffer();
+			$logger = $this->container->getLogger('kitsu-graphql');
 
-			$rawData = Json::decode($json);
-			$data = $rawData['data']['findProfileBySlug']['library']['all'] ?? [];
-			$page = $data['pageInfo'] ?? [];
-			if ($data === [])
+			try
 			{
-				// Clear session, in case the error is an invalid token.
+				$response = getApiClient()->request($request);
+				$statusCode = $response->getStatus();
+				$json = $response->getBody()->buffer();
+			}
+			catch (Throwable $e)
+			{
+				$logger?->error('Kitsu list page transport error', [
+					'query' => $queryName,
+					'exception' => $e->getMessage(),
+				]);
+
+				throw new FailedResponseException(
+					"Failed fetching Kitsu list page ({$queryName}): {$e->getMessage()}",
+					0,
+					$e,
+				);
+			}
+
+			if ($statusCode < 200 || $statusCode >= 300)
+			{
+				$logger?->warning('Non-2xx response fetching Kitsu list page', [
+					'query' => $queryName,
+					'status' => $statusCode,
+					'body' => mb_substr($json, 0, 500),
+				]);
+
+				throw new FailedResponseException(
+					"Kitsu list page ({$queryName}) returned HTTP {$statusCode}",
+					$statusCode,
+				);
+			}
+
+			try
+			{
+				$rawData = Json::decode($json);
+			}
+			catch (JsonException $e)
+			{
+				$logger?->error('Invalid JSON fetching Kitsu list page', [
+					'query' => $queryName,
+					'error' => $e->getMessage(),
+				]);
+
+				throw new FailedResponseException(
+					"Invalid JSON from Kitsu list page ({$queryName}): {$e->getMessage()}",
+					$statusCode,
+					$e,
+				);
+			}
+
+			$data = $rawData['data']['findProfileBySlug']['library']['all'] ?? [];
+			$page = is_array($data) ? ($data['pageInfo'] ?? []) : [];
+			if (! is_array($data) || $data === [])
+			{
+				// Clear session and cached auth token in case the error is an invalid token.
 				$segment = $this->container->get('session')
 					->getSegment(SESSION_SEGMENT);
 				$segment->clear();
+				$this->cache->delete(K::AUTH_TOKEN_CACHE_KEY);
 
-				// @TODO Proper Error logging
-				// dump($rawData);
+				$logger?->warning('Empty or invalid Kitsu list page response', [
+					'query' => $queryName,
+					'errors' => $rawData['errors'] ?? null,
+				]);
+
+				break;
 			}
 
-			$cursor = $page['endCursor'];
+			$nodes = $data['nodes'] ?? [];
+			if (is_array($nodes))
+			{
+				yield $nodes;
+			}
 
-			yield $data['nodes'];
+			if (! is_array($page) || $page === [] || ($page['hasNextPage'] ?? false) === false)
+			{
+				break;
+			}
 
-			if ($page['hasNextPage'] === false || $page === [])
+			$cursor = (string) ($page['endCursor'] ?? '');
+			if ($cursor === '')
 			{
 				break;
 			}
@@ -686,7 +839,7 @@ final class Model
 	private function getListCount(MediaType $type, string $status = ''): int
 	{
 		$args = [
-			'type' => strtoupper($type()),
+			'type' => strtoupper($type->value),
 			'slug' => $this->getUsername(),
 		];
 		if ($status !== '')
@@ -696,19 +849,17 @@ final class Model
 
 		$res = $this->requestBuilder->runQuery('GetLibraryCount', $args);
 
-		return $res['data']['findProfileBySlug']['library']['all']['totalCount'];
+		return (int) ($res['data']['findProfileBySlug']['library']['all']['totalCount'] ?? 0);
 	}
 
 	private function getUserId(): string
 	{
-		static $userId = null;
-
-		if ($userId === null)
+		if ($this->cachedUserId === null)
 		{
-			$userId = $this->getUserIdByUsername($this->getUsername());
+			$this->cachedUserId = $this->getUserIdByUsername($this->getUsername());
 		}
 
-		return $userId;
+		return $this->cachedUserId;
 	}
 
 	/**

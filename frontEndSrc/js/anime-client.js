@@ -4,7 +4,7 @@
 
 const matches = (elm, selector) => {
 	let m = (elm.document || elm.ownerDocument).querySelectorAll(selector);
-	let i = matches.length;
+	let i = m.length;
 	while (--i >= 0 && m.item(i) !== elm) {};
 	return i > -1;
 }
@@ -14,6 +14,20 @@ const AnimeClient = {
 	 * Placeholder function
 	 */
 	noop: () => {},
+	/**
+	 * Escape HTML special characters to prevent XSS when inserting text
+	 *
+	 * @param {*} value
+	 * @returns {string}
+	 */
+	escapeHtml (value) {
+		return String(value ?? '')
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;')
+			.replace(/'/g, '&#39;');
+	},
 	/**
 	 * DOM selector
 	 *
@@ -31,8 +45,11 @@ const AnimeClient = {
 			: document;
 
 		let elements = [];
-		if (selector.match(/^#([\w]+$)/)) {
-			elements.push(document.getElementById(selector.split('#')[1]));
+		if (selector.match(/^#([\w-]+)$/)) {
+			const el = document.getElementById(selector.slice(1));
+			if (el !== null) {
+				elements.push(el);
+			}
 		} else {
 			elements = [].slice.apply(context.querySelectorAll(selector));
 		}
@@ -99,10 +116,12 @@ const AnimeClient = {
 	 * @return {void}
 	 */
 	showMessage (type, message) {
+		const safeType = AnimeClient.escapeHtml(type);
+		const safeMessage = AnimeClient.escapeHtml(message);
 		let template =
-			`<div class='message ${type}'>
+			`<div class='message ${safeType}'>
 				<span class='icon'></span>
-				${message}
+				${safeMessage}
 				<span class='close'></span>
 			</div>`;
 
@@ -111,7 +130,10 @@ const AnimeClient = {
 			sel[0].remove();
 		}
 
-		AnimeClient.$('header')[0].insertAdjacentHTML('beforeend', template);
+		const header = AnimeClient.$('header')[0];
+		if (header !== undefined) {
+			header.insertAdjacentHTML('beforeend', template);
+		}
 	},
 	/**
 	 * Finds the closest parent element matching the passed selector
@@ -181,8 +203,12 @@ function addEvent(sel, event, listener) {
 	// Recurse!
 	if (! event.match(/^([\w\-]+)$/)) {
 		event.split(' ').forEach((evt) => {
-			addEvent(sel, evt, listener);
+			if (evt !== '') {
+				addEvent(sel, evt, listener);
+			}
 		});
+
+		return;
 	}
 
 	sel.addEventListener(event, listener, false);
@@ -283,26 +309,46 @@ AnimeClient.ajax = (url, config) => {
 	let method = String(config.type).toUpperCase();
 
 	if (method === 'GET') {
-		url += (url.match(/\?/))
-			? ajaxSerialize(config.data)
-			: `?${ajaxSerialize(config.data)}`;
+		const serialized = ajaxSerialize(config.data);
+		if (serialized !== '') {
+			url += url.includes('?') ? `&${serialized}` : `?${serialized}`;
+		}
 	}
 
 	request.open(method, url);
 
+	let settled = false;
+	const handleError = (status, body, rawResponse) => {
+		if (settled) {
+			return;
+		}
+		settled = true;
+		config.error.call(null, status, body, rawResponse);
+	};
+
+	request.onerror = () => handleError(0, '', null);
+	request.ontimeout = () => handleError(0, 'Request timed out', null);
+
 	request.onreadystatechange = () => {
 		if (request.readyState === 4) {
-			let responseText = '';
-
-			if (request.responseType === 'json') {
-				responseText = JSON.parse(request.responseText);
-			} else {
-				responseText = request.responseText;
+			if (request.status < 200 || request.status >= 300) {
+				handleError(request.status, request.responseText, request.response);
+				return;
 			}
 
-			if (request.status > 299) {
-				config.error.call(null, request.status, responseText, request.response);
-			} else {
+			let responseText = request.responseText;
+
+			if (request.responseType === 'json') {
+				try {
+					responseText = JSON.parse(request.responseText);
+				} catch (err) {
+					handleError(request.status, err.message, request.response);
+					return;
+				}
+			}
+
+			if (! settled) {
+				settled = true;
 				config.success.call(null, responseText, request.status);
 			}
 		}
@@ -332,17 +378,20 @@ AnimeClient.ajax = (url, config) => {
  * @param {string} url
  * @param {object|function} data
  * @param {function} [callback]
+ * @param {function} [errorCallback]
  * @return {XMLHttpRequest}
  */
-AnimeClient.get = (url, data, callback = null) => {
-	if (callback === null) {
+AnimeClient.get = (url, data, callback = null, errorCallback = null) => {
+	if (typeof data === 'function') {
+		errorCallback = callback;
 		callback = data;
 		data = {};
 	}
 
 	return AnimeClient.ajax(url, {
 		data,
-		success: callback
+		success: callback || AnimeClient.noop,
+		error: errorCallback || AnimeClient.noop,
 	});
 };
 

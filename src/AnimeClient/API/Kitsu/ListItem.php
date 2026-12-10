@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -52,45 +52,39 @@ final class ListItem extends AbstractListItem
 	#[\Override]
 	public function createFull(array $data): Request
 	{
-		$body = [
-			'data' => [
-				'type' => 'libraryEntries',
-				'attributes' => [
-					'status' => $data['status'],
-					'progress' => $data['progress'] ?? 0,
-				],
-				'relationships' => [
-					'user' => [
-						'data' => [
-							'id' => $data['user_id'],
-							'type' => 'users',
-						],
-					],
-					'media' => [
-						'data' => [
-							'id' => $data['id'],
-							'type' => $data['type'],
-						],
-					],
-				],
-			],
+		$variables = [
+			'id' => $data['id'],
+			'mediaType' => strtoupper((string) $data['type']),
+			'status' => strtoupper((string) $data['status']),
+			'progress' => (int) ($data['progress'] ?? 0),
 		];
 
 		if (array_key_exists('notes', $data))
 		{
-			$body['data']['attributes']['notes'] = $data['notes'];
+			$variables['notes'] = $data['notes'];
 		}
 
-		$authHeader = $this->getAuthHeader();
-
-		$request = $this->requestBuilder->newRequest('POST', 'library-entries');
-
-		if ($authHeader !== null)
+		if (array_key_exists('private', $data))
 		{
-			$request = $request->setHeader('Authorization', $authHeader);
+			$variables['private'] = (bool) $data['private'];
 		}
 
-		return $request->setJsonBody($body)->getFullRequest();
+		if (array_key_exists('reconsumeCount', $data))
+		{
+			$variables['reconsumeCount'] = (int) $data['reconsumeCount'];
+		}
+
+		if (array_key_exists('reconsuming', $data))
+		{
+			$variables['reconsuming'] = (bool) $data['reconsuming'];
+		}
+
+		if (array_key_exists('rating', $data) && $data['rating'] !== null)
+		{
+			$variables['rating'] = (int) $data['rating'];
+		}
+
+		return $this->requestBuilder->mutateRequest('CreateFullLibraryItem', $variables);
 	}
 
 	/**
@@ -156,18 +150,5 @@ final class ListItem extends AbstractListItem
 		}
 
 		return $this->requestBuilder->mutateRequest('UpdateLibraryItem', $updateData);
-	}
-
-	private function getAuthHeader(): null|string
-	{
-		$auth = $this->getContainer()->get('auth');
-		$token = $auth->getAuthToken();
-
-		if ($token !== null && $token !== '')
-		{
-			return "bearer {$token}";
-		}
-
-		return null;
 	}
 }

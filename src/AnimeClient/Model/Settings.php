@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -109,10 +109,8 @@ final class Settings
 					$value[$flag] = false;
 				}
 
-				if (! array_key_exists('display', $value))
-				{
-					$value['display'] = true;
-				}
+				/** @phpstan-ignore nullCoalesce.offset */
+				$value['display'] ??= true;
 
 				$output[$file][$key] = $value;
 			}
@@ -204,13 +202,32 @@ final class Settings
 		$savePath = _dir($root, 'app', 'config');
 		$saveFile = _dir($savePath, 'admin-override.toml');
 
-		if (! is_dir($savePath))
+		if (! is_dir($savePath) || ! is_writable($savePath))
 		{
 			return false;
 		}
 
-		$saved = file_put_contents($saveFile, arrayToToml($settings));
+		$tmpFile = tempnam($savePath, 'admin-override-');
+		if ($tmpFile === false)
+		{
+			return false;
+		}
 
-		return $saved !== false;
+		$saved = file_put_contents($tmpFile, arrayToToml($settings));
+		if ($saved === false)
+		{
+			@unlink($tmpFile);
+
+			return false;
+		}
+
+		if (! rename($tmpFile, $saveFile))
+		{
+			@unlink($tmpFile);
+
+			return false;
+		}
+
+		return true;
 	}
 }

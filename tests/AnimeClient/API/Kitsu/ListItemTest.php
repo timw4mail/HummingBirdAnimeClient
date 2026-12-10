@@ -1,4 +1,16 @@
 <?php declare(strict_types=1);
+/**
+ * Hummingbird Anime List Client
+ *
+ * An API client for Kitsu to manage anime and manga watch lists
+ *
+ * PHP version 8.4
+ *
+ * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
+ * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
+ * @version     6
+ * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
+ */
 
 namespace Aviat\AnimeClient\Tests\API\Kitsu;
 
@@ -58,26 +70,16 @@ final class ListItemTest extends AnimeClientTestCase
 			'notes' => 'Notes',
 		];
 
-		$auth = $this->createMock(\Aviat\AnimeClient\API\Kitsu\Auth::class);
-		$auth->method('getAuthToken')->willReturn('token');
-		$this->container->setInstance('auth', $auth);
-
 		$this->requestBuilder
 			->expects($this->once())
-			->method('newRequest')
-			->willReturnSelf();
-		$this->requestBuilder
-			->expects($this->once())
-			->method('setHeader')
-			->with('Authorization', 'bearer token')
-			->willReturnSelf();
-		$this->requestBuilder
-			->expects($this->once())
-			->method('setJsonBody')
-			->willReturnSelf();
-		$this->requestBuilder
-			->expects($this->once())
-			->method('getFullRequest')
+			->method('mutateRequest')
+			->with('CreateFullLibraryItem', [
+				'id' => '1',
+				'mediaType' => 'ANIME',
+				'status' => 'CURRENT',
+				'progress' => 0,
+				'notes' => 'Notes',
+			])
 			->willReturn(new \Amp\Http\Client\Request('https://example.com'));
 
 		$result = $this->listItem->createFull($data);
@@ -93,22 +95,15 @@ final class ListItemTest extends AnimeClientTestCase
 			'user_id' => '10',
 		];
 
-		$auth = $this->createMock(\Aviat\AnimeClient\API\Kitsu\Auth::class);
-		$auth->method('getAuthToken')->willReturn(null);
-		$this->container->setInstance('auth', $auth);
-
 		$this->requestBuilder
 			->expects($this->once())
-			->method('newRequest')
-			->willReturnSelf();
-		$this->requestBuilder->expects($this->never())->method('setHeader');
-		$this->requestBuilder
-			->expects($this->once())
-			->method('setJsonBody')
-			->willReturnSelf();
-		$this->requestBuilder
-			->expects($this->once())
-			->method('getFullRequest')
+			->method('mutateRequest')
+			->with('CreateFullLibraryItem', [
+				'id' => '1',
+				'mediaType' => 'ANIME',
+				'status' => 'CURRENT',
+				'progress' => 0,
+			])
 			->willReturn(new \Amp\Http\Client\Request('https://example.com'));
 
 		$result = $this->listItem->createFull($data);

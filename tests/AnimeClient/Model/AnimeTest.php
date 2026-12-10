@@ -1,4 +1,16 @@
 <?php declare(strict_types=1);
+/**
+ * Hummingbird Anime List Client
+ *
+ * An API client for Kitsu to manage anime and manga watch lists
+ *
+ * PHP version 8.4
+ *
+ * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
+ * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
+ * @version     6
+ * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
+ */
 
 namespace Aviat\AnimeClient\Tests\Model;
 
@@ -153,6 +165,7 @@ final class AnimeTest extends AnimeClientTestCase
 			->willReturnCallback(function () {
 				$response = $this->createMock(\Amp\Http\Client\Response::class);
 				$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+				$response->method('getStatus')->willReturn(200);
 				$response->method('getBody')->willReturn($body);
 
 				return $response;
@@ -181,6 +194,7 @@ final class AnimeTest extends AnimeClientTestCase
 			->willReturnCallback(function () {
 				$response = $this->createMock(\Amp\Http\Client\Response::class);
 				$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+				$response->method('getStatus')->willReturn(200);
 				$response->method('getBody')->willReturn($body);
 
 				return $response;
@@ -210,6 +224,7 @@ final class AnimeTest extends AnimeClientTestCase
 			->willReturnCallback(function () {
 				$response = $this->createMock(\Amp\Http\Client\Response::class);
 				$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+				$response->method('getStatus')->willReturn(200);
 				$response->method('getBody')->willReturn($body);
 
 				return $response;
@@ -239,6 +254,7 @@ final class AnimeTest extends AnimeClientTestCase
 			->willReturnCallback(function () {
 				$response = $this->createMock(\Amp\Http\Client\Response::class);
 				$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+				$response->method('getStatus')->willReturn(200);
 				$response->method('getBody')->willReturn($body);
 
 				return $response;
@@ -246,5 +262,44 @@ final class AnimeTest extends AnimeClientTestCase
 		\Aviat\AnimeClient\getApiClient($client);
 
 		$this->assertTrue($this->model->deleteItem($formItem));
+	}
+
+	public function testIncrementItemPartialSuccessWhenAnilistFails(): void
+	{
+		$formItem = \Aviat\AnimeClient\Types\FormItem::from(['id' => '123']);
+		$this->kitsuModel
+			->expects($this->once())
+			->method('incrementListItem')
+			->willReturn(new \Amp\Http\Client\Request('https://kitsu.example.com'));
+
+		$this->anilistModel
+			->expects($this->once())
+			->method('incrementListItem')
+			->willReturn(new \Amp\Http\Client\Request('https://anilist.example.com'));
+
+		$client = $this->createMock(\Amp\Http\Client\HttpClient::class);
+		$client
+			->method('request')
+			->willReturnCallback(function (\Amp\Http\Client\Request $req) {
+				$response = $this->createMock(\Amp\Http\Client\Response::class);
+				if (str_contains((string) $req->getUri(), 'anilist'))
+				{
+					$response->method('getStatus')->willReturn(500);
+					$response->method('getBody')->willReturn(new \Amp\ByteStream\Payload('Internal Error'));
+				}
+				else
+				{
+					$response->method('getStatus')->willReturn(200);
+					$response->method('getBody')->willReturn(new \Amp\ByteStream\Payload('{"data": "ok"}'));
+				}
+
+				return $response;
+			});
+		\Aviat\AnimeClient\getApiClient($client);
+
+		$result = $this->model->incrementItem($formItem);
+		$this->assertEquals(200, $result['statusCode']);
+		$this->assertNotNull($result['anilistWarning']);
+		$this->assertStringContainsString('AniList increment failed', $result['anilistWarning']);
 	}
 }

@@ -15,7 +15,7 @@
     <server name="REQUEST_URI" value="/"/>
     <server name="REQUEST_METHOD" value="GET"/>
   </php>
-  <source>
+  <source ignoreIndirectDeprecations="true">
     <include>
       <directory suffix=".php">src</directory>
     </include>

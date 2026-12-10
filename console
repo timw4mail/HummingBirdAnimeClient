@@ -26,8 +26,9 @@ try
 		'sync:lists' => Command\SyncLists::class
 	]))->run();
 }
-catch (Throwable)
+catch (Throwable $e)
 {
-
+	fwrite(STDERR, "Error: {$e->getMessage()}\n");
+	exit(1);
 }
 

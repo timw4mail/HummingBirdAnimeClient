@@ -8,13 +8,12 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
 namespace Aviat\AnimeClient\Controller;
 
-use Aura\Router\Exception\RouteNotFound;
 use Aviat\AnimeClient\API\Anilist\Model as AnilistModel;
 use Aviat\AnimeClient\Controller as BaseController;
 use Aviat\AnimeClient\Model\Settings as SettingsModel;
@@ -23,6 +22,7 @@ use Aviat\Ion\Attribute\Route;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
+use Aviat\Ion\Router\Exception\RouteNotFoundException;
 
 /**
  * Controller for user settings
@@ -78,7 +78,7 @@ final class Settings extends BaseController
 	/**
 	 * Attempt to save the user's settings
 	 *
-	 * @throws RouteNotFound
+	 * @throws RouteNotFoundException
 	 */
 	#[Route('settings-post', '/settings/update', Route::POST)]
 	public function update(): void
@@ -143,8 +143,8 @@ final class Settings extends BaseController
 		// Update the override config file
 		$anilistSettings = [
 			'access_token' => $authData['access_token'],
-			'access_token_expires' => time() - 10 + $authData['expires_in'],
-			'refresh_token' => $authData['refresh_token'],
+			'access_token_expires' => time() - 10 + (int) ($authData['expires_in'] ?? 0),
+			'refresh_token' => $authData['refresh_token'] ?? '',
 		];
 
 		$newSettings = $settings;

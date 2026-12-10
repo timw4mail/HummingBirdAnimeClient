@@ -1,5 +1,20 @@
 # Changelog
 
+## Version 6
+* Updated PHP requirement to 8.4
+* Hardened Kitsu and AniList API error handling (HTTP status, JSON, and GraphQL error checks, sanitized debug logs, and fixed HTTP client timeout units)
+* Added partial-success handling for dual Kitsu/AniList list mutations so AniList outages log a warning without blocking Kitsu updates
+* Improved authentication and security: halt execution on failed auth checks, clear cached Kitsu tokens on logout, validate same-origin session redirects, escape HTML output in error/collection views, and default Tracy debugger to production mode
+* Fixed controller, routing, and CLI issues (including `lists:sync` comparison/update bugs, native PHP thumbnail clearing, unified CLI/Web DI bootstrap, and proper non-zero CLI exit codes on error)
+* Hardened database transactions, atomic settings writes, and core `Ion` utilities (`Json`, `HtmlView`, `Container`, `ArrayType`)
+* De-duplicated GraphQL request builders, Anime/Manga controllers, status mappings, and view helpers
+* Improved front-end `XMLHttpRequest` error handling, XSS escaping, search/filter edge cases, and session-check behavior, and de-duplicated anime/manga list scripts
+* Replaced `aura/router` and `app/appConf/routes.php` with a custom attribute-based router (`Aviat\Ion\Router\Router`) driven by `#[Controller]`, `#[DefaultController]`, and `#[Route]` controller attributes
+* Fixed PHP 8.6 deprecations in `Stringy` (migrated `mb_ereg_*`, `mb_split`, and `mb_regex_encoding` to UTF-8 PCRE) and `AbstractMediaController` (`anilistWarning` array key warning), and configured PHPUnit to ignore indirect vendor deprecations
+* Updated `aura/html` and `aura/session` dependencies to `^7.0.0`, updating `FormGenerator` and `phpstan.neon` for compatibility
+* Resolved all PHPStan level 7 errors across `src/` and fixed PHPUnit test logger and output-buffer handling (`NullHandler` in `AnimeClientTestCase` and `try`/`finally` buffering in `ImagesControllerTest`)
+* Simplified front-end build tooling in `frontEndSrc/` by replacing `@swc/core`, `@swc/cli`, `postcss`, `cssnano`, `watch`, and `concurrently` with `esbuild` and a unified `build.mjs` script
+
 ## Version 5.3
 * Update PHP requirement to 8.2
 

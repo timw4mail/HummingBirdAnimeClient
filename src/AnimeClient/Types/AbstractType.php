@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -47,8 +47,9 @@ abstract class AbstractType implements ArrayAccess, Countable, Stringable
 
 	/**
 	 * Populate values for un-serializing data
+	 * @param array<string, mixed> $properties
 	 */
-	public static function __set_state(mixed $properties): self
+	public static function __set_state(array $properties): static
 	{
 		return new static($properties);
 	}

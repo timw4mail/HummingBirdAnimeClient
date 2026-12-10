@@ -19,8 +19,7 @@
 							<span class="edit">
 								<a class="bracketed"
 								   title="Edit information about this manga"
-								   href="<?= $_->urlFromRoute('edit', [
-									   'controller' => 'manga',
+								   href="<?= $_->urlFromRoute('manga.edit', [
 									   'id' => $item['id'],
 									   'status' => $name
 								   ]) ?>">
@@ -46,15 +45,7 @@
 
 		<?php if ($item['reread'] > 0): ?>
 			<div class="row">
-				<?php if ($item['reread'] == 1): ?>
-					<div>Reread once</div>
-				<?php elseif ($item['reread'] == 2): ?>
-					<div>Reread twice</div>
-				<?php elseif ($item['reread'] == 3): ?>
-					<div>Reread thrice</div>
-				<?php else: ?>
-					<div>Reread <?= $item['reread'] ?> times</div>
-				<?php endif ?>
+				<div>Reread <?= $_->formatReconsumeCount((int) $item['reread']) ?></div>
 			</div>
 		<?php endif ?>
 

@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -98,8 +98,9 @@ final class Misc extends BaseController
 	public function loginAction(): void
 	{
 		$post = (array) $this->request->getParsedBody();
+		$password = $post['password'] ?? '';
 
-		if ($this->auth->authenticate($post['password']))
+		if (is_string($password) && $password !== '' && $this->auth->authenticate($password))
 		{
 			$this->sessionRedirect();
 
@@ -133,7 +134,6 @@ final class Misc extends BaseController
 	/**
 	 * Show information about a character
 	 */
-	#[Route('character', '/character/{slug}')]
 	public function character(string $slug): void
 	{
 		$rawData = $this->model->getCharacter($slug);
@@ -165,7 +165,6 @@ final class Misc extends BaseController
 	/**
 	 * Show information about a person
 	 */
-	#[Route('person', '/people/{slug}')]
 	public function person(string $slug): void
 	{
 		$rawData = $this->model->getPerson($slug);

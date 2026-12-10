@@ -8,7 +8,7 @@
  *
  * @copyright   2015 - 2026  Timothy J. Warren <tim@timshome.page>
  * @license     http://www.opensource.org/licenses/mit-license.html  MIT License
- * @version     5.3
+ * @version     6
  * @link        https://git.timshomepage.net/timw4mail/HummingBirdAnimeClient
  */
 
@@ -22,6 +22,8 @@ use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Json;
 use Laminas\Diactoros\Response as HttpResponse;
 use Laminas\Diactoros\ServerRequestFactory;
+use Monolog\Handler\NullHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Spatie\Snapshots\MatchesSnapshots;
 
@@ -87,12 +89,19 @@ class AnimeClientTestCase extends TestCase
 				'file' => $this->testDbFile,
 			],
 			'view_path' => self::TEST_VIEW_DIR,
-			'routes' => require __DIR__ . '/../../app/appConf/routes.php',
 		];
 
 		// Set up DI container
 		$di = require self::ROOT_DIR . '/app/bootstrap.php';
 		$container = $di($config_array);
+
+		// Replace file loggers with NullHandler so tests never touch app/logs
+		$nullLogger = new Logger('animeclient', [new NullHandler()]);
+		$container->setLogger($nullLogger);
+		foreach (['anilist-request', 'kitsu-request', 'kitsu-graphql'] as $channel)
+		{
+			$container->setLogger(new Logger($channel, [new NullHandler()]), $channel);
+		}
 
 		// Initialize routes
 		if (! $this instanceof DispatcherTest)
@@ -155,7 +164,7 @@ class AnimeClientTestCase extends TestCase
 			$this->container->set('response', static fn () => new HttpResponse());
 
 			// Reset dependent objects
-			$this->container->clearInstance('aura-router');
+			$this->container->clearInstance('router');
 			$this->container->clearInstance('url-generator');
 			$this->container->clearInstance('render-helper');
 			$this->container->clearInstance('dispatcher');
