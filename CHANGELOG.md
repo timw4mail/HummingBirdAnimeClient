@@ -11,6 +11,9 @@
 * Improved front-end `XMLHttpRequest` error handling, XSS escaping, search/filter edge cases, and session-check behavior, and de-duplicated anime/manga list scripts
 * Replaced `aura/router` and `app/appConf/routes.php` with a custom attribute-based router (`Aviat\Ion\Router\Router`) driven by `#[Controller]`, `#[DefaultController]`, and `#[Route]` controller attributes
 * Fixed PHP 8.6 deprecations in `Stringy` (migrated `mb_ereg_*`, `mb_split`, and `mb_regex_encoding` to UTF-8 PCRE) and `AbstractMediaController` (`anilistWarning` array key warning), and configured PHPUnit to ignore indirect vendor deprecations
+* Updated `aura/html` and `aura/session` dependencies to `^7.0.0`, updating `FormGenerator` and `phpstan.neon` for compatibility
+* Resolved all PHPStan level 7 errors across `src/` and fixed PHPUnit test logger and output-buffer handling (`NullHandler` in `AnimeClientTestCase` and `try`/`finally` buffering in `ImagesControllerTest`)
+* Simplified front-end build tooling in `frontEndSrc/` by replacing `@swc/core`, `@swc/cli`, `postcss`, `cssnano`, `watch`, and `concurrently` with `esbuild` and a unified `build.mjs` script
 
 ## Version 5.3
 * Update PHP requirement to 8.2
