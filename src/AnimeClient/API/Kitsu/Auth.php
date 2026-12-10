@@ -95,7 +95,19 @@ final class Auth
 	 */
 	public function isAuthenticated(): bool
 	{
-		return $this->getAuthToken() !== null;
+		$token = $this->getAuthToken();
+		if ($token === null || $token === '')
+		{
+			return false;
+		}
+
+		$expires = $this->getAuthTokenExpires();
+		if ($expires !== null && $expires > 0 && time() >= $expires)
+		{
+			return false;
+		}
+
+		return true;
 	}
 
 	/**
@@ -104,6 +116,11 @@ final class Auth
 	public function logout(): void
 	{
 		$this->segment->clear();
+		$this->cache->deleteMultiple([
+			K::AUTH_TOKEN_CACHE_KEY,
+			K::AUTH_TOKEN_EXP_CACHE_KEY,
+			K::AUTH_TOKEN_REFRESH_CACHE_KEY,
+		]);
 	}
 
 	/**
@@ -135,15 +152,29 @@ final class Auth
 	}
 
 	/**
+	 * Retrieve the token expiration timestamp
+	 */
+	private function getAuthTokenExpires(): null|int
+	{
+		$expires = PHP_SAPI === 'cli'
+			? ($this->segment->get('auth_token_expires') ?? $this->cache->get(K::AUTH_TOKEN_EXP_CACHE_KEY))
+			: $this->segment->get('auth_token_expires');
+
+		return is_numeric($expires) ? (int) $expires : null;
+	}
+
+	/**
 	 * Save the new authentication information
 	 *
-	 * @param array<string, mixed> $auth
+	 * @param array<string, mixed>|false $auth
 	 */
 	private function storeAuth(array|false $auth): bool
 	{
-		if (false !== $auth)
-		{
-			$expire_time = $auth['created_at'] + $auth['expires_in'];
+		if (
+			is_array($auth)
+			&& isset($auth['access_token'], $auth['refresh_token'], $auth['created_at'], $auth['expires_in'])
+		) {
+			$expire_time = (int) $auth['created_at'] + (int) $auth['expires_in'];
 
 			// Set the token in the cache for command line operations
 			// Set the token expiration in the cache

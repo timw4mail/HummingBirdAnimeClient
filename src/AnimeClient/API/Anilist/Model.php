@@ -16,12 +16,14 @@ namespace Aviat\AnimeClient\API\Anilist;
 
 use Amp\Http\Client\Request;
 use Aviat\AnimeClient\Anilist;
+use Aviat\AnimeClient\API\FailedResponseException;
 use Aviat\AnimeClient\API\Mapping\AnimeWatchingStatus;
 use Aviat\AnimeClient\API\Mapping\MangaReadingStatus;
 use Aviat\AnimeClient\Types\FormItem;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
 use Aviat\Ion\Json;
+use Aviat\Ion\JsonException;
 use InvalidArgumentException;
 use Throwable;
 
@@ -65,8 +67,24 @@ final class Model
 			->getFullRequest();
 
 		$response = $this->requestBuilder->getResponseFromRequest($request);
+		$status = $response->getStatus();
+		$rawBody = $response->getBody()->buffer();
 
-		return Json::decode($response->getBody()->buffer());
+		if ($status < 200 || $status >= 300)
+		{
+			throw new FailedResponseException("Anilist OAuth token request failed with HTTP {$status}", $status);
+		}
+
+		try
+		{
+			$decoded = Json::decode($rawBody);
+		}
+		catch (JsonException $e)
+		{
+			throw new FailedResponseException("Invalid JSON from Anilist OAuth: {$e->getMessage()}", $status, $e);
+		}
+
+		return is_array($decoded) ? $decoded : [];
 	}
 
 	/**
@@ -107,27 +125,41 @@ final class Model
 	 */
 	public function createListItem(array $data, string $type = 'anime'): null|Request
 	{
-		$mediaId = $this->getMediaId($data, $type);
+		$normalizedType = strtoupper($type);
+		$mediaId = $this->getMediaId($data, $normalizedType);
 		if ($mediaId === null || $mediaId === '')
 		{
 			return null;
 		}
 
+		$status = $data['status'] ?? null;
 		$createData = [];
 
-		if ($type === 'ANIME')
+		if (
+			$normalizedType === 'ANIME'
+			&& is_string($status)
+			&& array_key_exists($status, AnimeWatchingStatus::KITSU_TO_ANILIST)
+		)
 		{
 			$createData = [
 				'id' => $mediaId,
-				'status' => AnimeWatchingStatus::KITSU_TO_ANILIST[$data['status']],
+				'status' => AnimeWatchingStatus::KITSU_TO_ANILIST[$status],
 			];
 		}
-		elseif ($type === 'MANGA')
+		elseif (
+			$normalizedType === 'MANGA'
+			&& is_string($status)
+			&& array_key_exists($status, MangaReadingStatus::KITSU_TO_ANILIST)
+		)
 		{
 			$createData = [
 				'id' => $mediaId,
-				'status' => MangaReadingStatus::KITSU_TO_ANILIST[$data['status']],
+				'status' => MangaReadingStatus::KITSU_TO_ANILIST[$status],
 			];
+		}
+		else
+		{
+			return null;
 		}
 
 		return $this->listItem->create($createData);
@@ -181,7 +213,7 @@ final class Model
 			return null;
 		}
 
-		return $this->listItem->update($id, $data['data']);
+		return $this->listItem->update($id, $data['data'], $type);
 	}
 
 	/**
@@ -231,17 +263,26 @@ final class Model
 		$config = $this->container->get('config');
 		$anilistUser = $config->get(['anilist', 'username']);
 
-		$info = $this->requestBuilder->runQuery('ListItemIdByMediaId', [
-			'id' => $mediaId,
-			'userName' => $anilistUser,
-		]);
+		try
+		{
+			$info = $this->requestBuilder->runQuery('ListItemIdByMediaId', [
+				'id' => $mediaId,
+				'userName' => $anilistUser,
+			]);
+		}
+		catch (FailedResponseException)
+		{
+			return null;
+		}
 
 		if (array_key_exists('errors', $info))
 		{
 			return null;
 		}
 
-		return (string) $info['data']['MediaList']['id'];
+		$id = $info['data']['MediaList']['id'] ?? null;
+
+		return $id !== null ? (string) $id : null;
 	}
 
 	/**
@@ -250,9 +291,16 @@ final class Model
 	 */
 	private function getMediaId(array $data, string $type = 'ANIME'): null|string
 	{
-		return $data['anilist_id'] ?? ($data['mal_id'] !== null
-			? $this->getMediaIdFromMalId($data['mal_id'], mb_strtoupper($type))
-			: null);
+		if (isset($data['anilist_id']) && $data['anilist_id'] !== '')
+		{
+			return (string) $data['anilist_id'];
+		}
+
+		$malId = $data['mal_id'] ?? null;
+
+		return is_string($malId) && $malId !== ''
+			? $this->getMediaIdFromMalId($malId, mb_strtoupper($type))
+			: null;
 	}
 
 	/**
@@ -265,16 +313,25 @@ final class Model
 			return null;
 		}
 
-		$info = $this->requestBuilder->runQuery('MediaIdByMalId', [
-			'id' => $malId,
-			'type' => mb_strtoupper($type),
-		]);
+		try
+		{
+			$info = $this->requestBuilder->runQuery('MediaIdByMalId', [
+				'id' => $malId,
+				'type' => mb_strtoupper($type),
+			]);
+		}
+		catch (FailedResponseException)
+		{
+			return null;
+		}
 
 		if (array_key_exists('errors', $info))
 		{
 			return null;
 		}
 
-		return (string) $info['data']['Media']['id'];
+		$id = $info['data']['Media']['id'] ?? null;
+
+		return $id !== null ? (string) $id : null;
 	}
 }

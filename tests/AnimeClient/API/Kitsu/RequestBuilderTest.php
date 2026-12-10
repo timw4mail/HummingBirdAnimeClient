@@ -47,6 +47,10 @@ final class RequestBuilderTest extends AnimeClientTestCase
 
 	public function testSetUpRequest(): void
 	{
+		$this->container
+			->get('session')
+			->getSegment(\Aviat\AnimeClient\SESSION_SEGMENT)
+			->clear();
 		$this->container->get('cache')->set(\Aviat\AnimeClient\Kitsu::AUTH_TOKEN_CACHE_KEY, 'test-token');
 		$request = $this->builder->setUpRequest('GET', 'https://example.com');
 		$this->assertEquals('Bearer test-token', $request->getHeader('Authorization'));

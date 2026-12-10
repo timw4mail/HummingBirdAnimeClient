@@ -99,16 +99,46 @@ final class ParallelAPIRequest
 		return Future\await($futures);
 	}
 
-	private static function bodyHandler(string|Request $uri): string
+	/**
+	 * Make the requests and settle each independently so a single failure
+	 * does not discard other completed responses.
+	 *
+	 * @return array<string|int, array{status: int, body: string, error: null|string}>
+	 */
+	public function makeSettledRequests(): array
 	{
-		$client = getApiClient();
+		$futures = [];
 
-		if (is_string($uri))
+		foreach ($this->requests as $key => $url)
 		{
-			$uri = new Request($uri);
+			$futures[$key] = async(static function () use ($url): array {
+				try
+				{
+					$response = self::responseHandler($url);
+
+					return [
+						'status' => $response->getStatus(),
+						'body' => $response->getBody()->buffer(),
+						'error' => null,
+					];
+				}
+				catch (Throwable $e)
+				{
+					return [
+						'status' => 0,
+						'body' => '',
+						'error' => $e->getMessage(),
+					];
+				}
+			});
 		}
 
-		$response = $client->request($uri);
+		return Future\await($futures);
+	}
+
+	private static function bodyHandler(string|Request $uri): string
+	{
+		$response = self::responseHandler($uri);
 
 		return $response->getBody()->buffer();
 	}
@@ -119,7 +149,7 @@ final class ParallelAPIRequest
 
 		if (is_string($uri))
 		{
-			$uri = new Request($uri);
+			$uri = APIRequestBuilder::simpleRequest($uri);
 		}
 
 		return $client->request($uri);

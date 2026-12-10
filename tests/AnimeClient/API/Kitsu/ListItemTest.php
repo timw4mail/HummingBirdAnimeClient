@@ -58,26 +58,16 @@ final class ListItemTest extends AnimeClientTestCase
 			'notes' => 'Notes',
 		];
 
-		$auth = $this->createMock(\Aviat\AnimeClient\API\Kitsu\Auth::class);
-		$auth->method('getAuthToken')->willReturn('token');
-		$this->container->setInstance('auth', $auth);
-
 		$this->requestBuilder
 			->expects($this->once())
-			->method('newRequest')
-			->willReturnSelf();
-		$this->requestBuilder
-			->expects($this->once())
-			->method('setHeader')
-			->with('Authorization', 'bearer token')
-			->willReturnSelf();
-		$this->requestBuilder
-			->expects($this->once())
-			->method('setJsonBody')
-			->willReturnSelf();
-		$this->requestBuilder
-			->expects($this->once())
-			->method('getFullRequest')
+			->method('mutateRequest')
+			->with('CreateFullLibraryItem', [
+				'id' => '1',
+				'mediaType' => 'ANIME',
+				'status' => 'CURRENT',
+				'progress' => 0,
+				'notes' => 'Notes',
+			])
 			->willReturn(new \Amp\Http\Client\Request('https://example.com'));
 
 		$result = $this->listItem->createFull($data);
@@ -93,22 +83,15 @@ final class ListItemTest extends AnimeClientTestCase
 			'user_id' => '10',
 		];
 
-		$auth = $this->createMock(\Aviat\AnimeClient\API\Kitsu\Auth::class);
-		$auth->method('getAuthToken')->willReturn(null);
-		$this->container->setInstance('auth', $auth);
-
 		$this->requestBuilder
 			->expects($this->once())
-			->method('newRequest')
-			->willReturnSelf();
-		$this->requestBuilder->expects($this->never())->method('setHeader');
-		$this->requestBuilder
-			->expects($this->once())
-			->method('setJsonBody')
-			->willReturnSelf();
-		$this->requestBuilder
-			->expects($this->once())
-			->method('getFullRequest')
+			->method('mutateRequest')
+			->with('CreateFullLibraryItem', [
+				'id' => '1',
+				'mediaType' => 'ANIME',
+				'status' => 'CURRENT',
+				'progress' => 0,
+			])
 			->willReturn(new \Amp\Http\Client\Request('https://example.com'));
 
 		$result = $this->listItem->createFull($data);

@@ -108,26 +108,40 @@ final class Kitsu
 			'12' => 'December',
 		];
 
-		[$startYear, $startMonth, $startDay] = explode('-', $startDate);
+		$parts = explode('-', $startDate);
+		if (count($parts) < 3)
+		{
+			return $startDate;
+		}
+
+		[$startYear, $startMonth, $startDay] = $parts;
+		$startMonthName = $monthMap[$startMonth] ?? $startMonth;
 
 		if ($startDate === $endDate)
 		{
-			return "{$monthMap[$startMonth]} {$startDay}, {$startYear}";
+			return "{$startMonthName} {$startDay}, {$startYear}";
 		}
 
 		if ($endDate === null || $endDate === '')
 		{
-			return "{$monthMap[$startMonth]} {$startYear} - ";
+			return "{$startMonthName} {$startYear} - ";
 		}
 
-		[$endYear, $endMonth] = explode('-', $endDate);
+		$endParts = explode('-', $endDate);
+		if (count($endParts) < 2)
+		{
+			return "{$startMonthName} {$startYear} - {$endDate}";
+		}
+
+		[$endYear, $endMonth] = $endParts;
+		$endMonthName = $monthMap[$endMonth] ?? $endMonth;
 
 		if ($startYear === $endYear)
 		{
-			return "{$monthMap[$startMonth]} - {$monthMap[$endMonth]} {$startYear}";
+			return "{$startMonthName} - {$endMonthName} {$startYear}";
 		}
 
-		return "{$monthMap[$startMonth]} {$startYear} - {$monthMap[$endMonth]} {$endYear}";
+		return "{$startMonthName} {$startYear} - {$endMonthName} {$endYear}";
 	}
 
 	/**
@@ -149,7 +163,7 @@ final class Kitsu
 			],
 			'ANILIST_MANGA' => [
 				'key' => 'Anilist',
-				'url' => 'https://anilist.co/anime/{}/',
+				'url' => 'https://anilist.co/manga/{}/',
 			],
 			'ANIMENEWSNETWORK' => [
 				'key' => 'AnimeNewsNetwork',
@@ -228,9 +242,9 @@ final class Kitsu
 			}
 
 			$host = parse_url($url, PHP_URL_HOST);
-			if ($host === false)
+			if ($host === false || $host === null)
 			{
-				return [];
+				continue;
 			}
 
 			$links[] = [
@@ -254,12 +268,15 @@ final class Kitsu
 	 */
 	public static function getTitles(array $titles): array
 	{
-		$raw = array_unique([
-			$titles['canonical'],
-			...array_values($titles['localized']),
-		]);
+		$canonical = $titles['canonical'] ?? null;
+		$localized = is_array($titles['localized'] ?? null) ? array_values($titles['localized']) : [];
 
-		return array_diff($raw, [$titles['canonical']]);
+		$raw = array_unique(array_filter(
+			[$canonical, ...$localized],
+			static fn ($t) => is_string($t) && $t !== '',
+		));
+
+		return $canonical !== null ? array_values(array_diff($raw, [$canonical])) : array_values($raw);
 	}
 
 	/**
@@ -442,7 +459,7 @@ final class Kitsu
 			$isSubset = mb_substr_count(mb_strtolower($existing), mb_strtolower($title)) > 0;
 			$diff = levenshtein(mb_strtolower($existing), mb_strtolower($title));
 
-			if ($diff <= 4 || $isSubset || mb_strlen($title) > 45 || mb_strlen($existing) > 50)
+			if ($diff <= 4 || $isSubset || mb_strlen($title) > 45)
 			{
 				return false;
 			}

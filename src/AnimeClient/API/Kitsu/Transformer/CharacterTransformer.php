@@ -30,31 +30,39 @@ final class CharacterTransformer extends AbstractTransformer
 	{
 		$item = (array) $item;
 		$data = $item['data']['findCharacterBySlug'] ?? [];
+		if (! is_array($data) || $data === [])
+		{
+			return Character::from([]);
+		}
+
 		$castings = [];
 		$media = [
 			'anime' => [],
 			'manga' => [],
 		];
 
-		$names = array_unique(
-			[...[$data['names']['canonical']], ...array_values($data['names']['localized'])],
-		);
-		$name = array_shift($names);
+		$localized = is_array($data['names']['localized'] ?? null) ? array_values($data['names']['localized']) : [];
+		$canonical = $data['names']['canonical'] ?? '';
+		$names = array_unique(array_filter(
+			[$canonical, ...$localized],
+			static fn ($n) => is_string($n) && $n !== '',
+		));
+		$name = array_shift($names) ?? '';
 
-		if ($data['media']['nodes'] !== [])
+		if (($data['media']['nodes'] ?? []) !== [])
 		{
 			[$media, $castings] = $this->organizeMediaAndVoices($data['media']['nodes'] ?? []);
 		}
 
 		return Character::from([
 			'castings' => $castings,
-			'description' => $data['description']['en'],
-			'id' => $data['id'],
+			'description' => $data['description']['en'] ?? '',
+			'id' => $data['id'] ?? '',
 			'image' => Kitsu::getImage($data),
 			'media' => $media,
 			'name' => $name,
 			'names' => $names,
-			'otherNames' => $data['names']['alternatives'],
+			'otherNames' => $data['names']['alternatives'] ?? [],
 		]);
 	}
 

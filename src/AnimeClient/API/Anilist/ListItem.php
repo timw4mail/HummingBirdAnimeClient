@@ -18,6 +18,7 @@ use Amp\Http\Client\Request;
 use Aviat\AnimeClient\API\AbstractListItem;
 use Aviat\AnimeClient\API\Enum\AnimeWatchingStatus\Anilist as AnilistStatus;
 use Aviat\AnimeClient\API\Mapping\AnimeWatchingStatus;
+use Aviat\AnimeClient\API\Mapping\MangaReadingStatus;
 use Aviat\AnimeClient\Types\FormItemData;
 
 /**
@@ -88,25 +89,34 @@ final class ListItem extends AbstractListItem
 	 * Update a list item
 	 */
 	#[\Override]
-	public function update(string $id, FormItemData $data): Request
+	public function update(string $id, FormItemData $data, string $type = 'ANIME'): Request
 	{
 		$notes = $data->notes ?? '';
 		$progress = (int) $data->progress;
 		$private = (bool) $data->private;
 		$rating = $data->ratingTwenty;
+		$statusMap = strtoupper($type) === 'MANGA'
+			? MangaReadingStatus::KITSU_TO_ANILIST
+			: AnimeWatchingStatus::KITSU_TO_ANILIST;
 		$status = $data->reconsuming === true
 			? AnilistStatus::REPEATING
-			: AnimeWatchingStatus::KITSU_TO_ANILIST[$data->status];
+			: ($statusMap[$data->status] ?? AnilistStatus::CURRENT);
 
-		$updateData = Types\MediaListEntry::check([
+		$payload = [
 			'id' => (int) $id,
 			'status' => $status,
-			'score' => $rating * 5,
 			'progress' => $progress,
-			'repeat' => (int) $data['reconsumeCount'],
+			'repeat' => (int) ($data->reconsumeCount ?? 0),
 			'private' => $private,
 			'notes' => $notes,
-		]);
+		];
+
+		if ($rating !== null)
+		{
+			$payload['score'] = $rating * 5;
+		}
+
+		$updateData = Types\MediaListEntry::check($payload);
 
 		return $this->requestBuilder->mutateRequest('UpdateMediaListEntry', $updateData ?? []);
 	}

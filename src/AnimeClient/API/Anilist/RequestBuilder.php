@@ -18,14 +18,15 @@ use Amp\Http\Client\Request;
 use Amp\Http\Client\Response;
 use Aviat\AnimeClient\Anilist;
 use Aviat\AnimeClient\API\APIRequestBuilder;
+use Aviat\AnimeClient\API\FailedResponseException;
 use Aviat\Ion\Di\ContainerAware;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Json;
+use Aviat\Ion\JsonException;
 use LogicException;
 use Throwable;
 
 use function Aviat\AnimeClient\getResponse;
-use function in_array;
 
 use const Aviat\AnimeClient\USER_AGENT;
 
@@ -116,23 +117,23 @@ final class RequestBuilder extends APIRequestBuilder
 		}
 
 		$query = file_get_contents($file);
+		if ($query === false)
+		{
+			throw new LogicException("Unable to read GraphQL query file: {$file}");
+		}
+
 		$body = [
 			'query' => $query,
 		];
 
 		if ($variables !== [])
 		{
-			$body['variables'] = [];
-
-			foreach ($variables as $key => $val)
-			{
-				$body['variables'][$key] = $val;
-			}
+			$body['variables'] = $variables;
 		}
 
 		return $this->postRequest([
 			'body' => $body,
-		]);
+		], "query:{$name}");
 	}
 
 	/**
@@ -148,6 +149,10 @@ final class RequestBuilder extends APIRequestBuilder
 		}
 
 		$query = file_get_contents($file);
+		if ($query === false)
+		{
+			throw new LogicException("Unable to read GraphQL mutation file: {$file}");
+		}
 
 		$body = [
 			'query' => $query,
@@ -155,12 +160,7 @@ final class RequestBuilder extends APIRequestBuilder
 
 		if ($variables !== [])
 		{
-			$body['variables'] = [];
-
-			foreach ($variables as $key => $val)
-			{
-				$body['variables'][$key] = $val;
-			}
+			$body['variables'] = $variables;
 		}
 
 		return $this->setUpRequest(Anilist::BASE_URL, [
@@ -170,15 +170,14 @@ final class RequestBuilder extends APIRequestBuilder
 
 	/**
 	 * @param array<string, mixed> $variables
-	 * @throws Throwable
-	 * @return mixed[]
+	 * @throws FailedResponseException
+	 * @return array<string, mixed>
 	 */
 	public function mutate(string $name, array $variables = []): array
 	{
 		$request = $this->mutateRequest($name, $variables);
-		$response = $this->getResponseFromRequest($request);
 
-		return Json::decode($response->getBody()->buffer());
+		return $this->executeRequest($request, "mutation:{$name}");
 	}
 
 	/**
@@ -188,23 +187,9 @@ final class RequestBuilder extends APIRequestBuilder
 	 */
 	private function getResponse(string $url, array $options = []): Response
 	{
-		$logger = $this->container->getLogger('anilist-request');
-
 		$request = $this->setUpRequest($url, $options);
-		$response = getResponse($request);
 
-		if ($logger !== null)
-		{
-			$logger->debug('Anilist response', [
-				'status' => $response->getStatus(),
-				'reason' => $response->getReason(),
-				'body' => $response->getBody(),
-				'headers' => $response->getHeaders(),
-				'requestHeaders' => $request->getHeaders(),
-			]);
-		}
-
-		return $response;
+		return $this->getResponseFromRequest($request);
 	}
 
 	/**
@@ -219,9 +204,8 @@ final class RequestBuilder extends APIRequestBuilder
 		$logger?->debug('Anilist response', [
 			'status' => $response->getStatus(),
 			'reason' => $response->getReason(),
-			'body' => $response->getBody(),
-			'headers' => $response->getHeaders(),
-			'requestHeaders' => $request->getHeaders(),
+			'headers' => self::sanitizeHeaders($response->getHeaders()),
+			'requestHeaders' => self::sanitizeHeaders($request->getHeaders()),
 		]);
 
 		return $response;
@@ -231,29 +215,99 @@ final class RequestBuilder extends APIRequestBuilder
 	 * Remove some boilerplate for post requests
 	 * @param array<string, mixed> $options
 	 * @return array<string, mixed>
-	 * @throws Throwable
+	 * @throws FailedResponseException
 	 */
-	protected function postRequest(array $options = []): array
+	protected function postRequest(array $options = [], string $operation = 'post'): array
 	{
-		$response = $this->getResponse(Anilist::BASE_URL, $options);
-		$validResponseCodes = [200, 201];
+		$request = $this->setUpRequest(Anilist::BASE_URL, $options);
 
+		return $this->executeRequest($request, $operation);
+	}
+
+	/**
+	 * Execute an AniList GraphQL request and validate status, JSON, and GraphQL errors
+	 *
+	 * @return array<string, mixed>
+	 * @throws FailedResponseException
+	 */
+	private function executeRequest(Request $request, string $operation): array
+	{
 		$logger = $this->container->getLogger('anilist-request');
-		$logger?->debug('Anilist response', [
-			'status' => $response->getStatus(),
-			'reason' => $response->getReason(),
-			'body' => $response->getBody(),
-			'headers' => $response->getHeaders(),
-			//'requestHeaders' => $request->getHeaders(),
-		]);
 
-		if (! in_array($response->getStatus(), $validResponseCodes, true))
+		try
 		{
-			$logger?->warning('Non 200 response for POST api call', (array) $response->getBody());
+			$response = $this->getResponseFromRequest($request);
+			$status = $response->getStatus();
+			$rawBody = $response->getBody()->buffer();
+		}
+		catch (Throwable $e)
+		{
+			$logger?->error('Anilist GraphQL transport error', [
+				'operation' => $operation,
+				'exception' => $e->getMessage(),
+			]);
+
+			throw new FailedResponseException(
+				"Anilist {$operation} failed: {$e->getMessage()}",
+				0,
+				$e,
+			);
 		}
 
-		$rawBody = $response->getBody()->buffer();
+		if ($status < 200 || $status >= 300)
+		{
+			$logger?->warning('Non-2xx response for Anilist POST api call', [
+				'operation' => $operation,
+				'status' => $status,
+				'body' => mb_substr($rawBody, 0, 500),
+			]);
 
-		return Json::decode($rawBody);
+			throw new FailedResponseException(
+				"Anilist {$operation} returned HTTP {$status}",
+				$status,
+			);
+		}
+
+		try
+		{
+			$decoded = Json::decode($rawBody);
+		}
+		catch (JsonException $e)
+		{
+			$logger?->error('Invalid JSON in Anilist response', [
+				'operation' => $operation,
+				'status' => $status,
+				'error' => $e->getMessage(),
+				'body' => mb_substr($rawBody, 0, 500),
+			]);
+
+			throw new FailedResponseException(
+				"Invalid JSON from Anilist {$operation}: {$e->getMessage()}",
+				$status,
+				$e,
+			);
+		}
+
+		if (! is_array($decoded))
+		{
+			throw new FailedResponseException(
+				"Unexpected non-object JSON from Anilist {$operation}",
+				$status,
+			);
+		}
+
+		if (isset($decoded['errors']) && is_array($decoded['errors']) && $decoded['errors'] !== [])
+		{
+			$logger?->warning('Anilist GraphQL returned errors', [
+				'operation' => $operation,
+				'errors' => $decoded['errors'],
+			]);
+
+			$firstMsg = $decoded['errors'][0]['message'] ?? 'GraphQL error';
+
+			throw new FailedResponseException("Anilist {$operation} error: {$firstMsg}", $status);
+		}
+
+		return $decoded;
 	}
 }

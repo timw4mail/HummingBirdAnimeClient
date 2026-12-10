@@ -65,21 +65,26 @@ abstract class HistoryTransformer
 
 		foreach ($base as $entry)
 		{
+			if (! is_array($entry) || ! is_array($entry['media'] ?? null))
+			{
+				continue;
+			}
+
 			// Filter out other media types
-			if (strtolower($entry['media']['__typename']) !== $this->type)
+			if (strtolower((string) ($entry['media']['__typename'] ?? '')) !== $this->type)
 			{
 				continue;
 			}
 
 			// Hide private library entries
-			if ($entry['libraryEntry']['private'] === true)
+			if (($entry['libraryEntry']['private'] ?? false) === true)
 			{
 				continue;
 			}
 
-			$kind = strtolower($entry['kind']);
+			$kind = strtolower((string) ($entry['kind'] ?? ''));
 
-			if ($kind === 'progressed' && $entry['changedData']['progress'] !== null)
+			if ($kind === 'progressed' && ($entry['changedData']['progress'] ?? null) !== null)
 			{
 				$transformed = $this->transformProgress($entry);
 				if ($transformed !== null)
@@ -244,8 +249,9 @@ abstract class HistoryTransformer
 
 		if ($kind === 'status')
 		{
-			$status = array_pop($entry['changedData']['status']);
-			$statusName = $this->statusMap[$status];
+			$statuses = is_array($entry['changedData']['status'] ?? null) ? $entry['changedData']['status'] : [];
+			$status = array_pop($statuses);
+			$statusName = $this->statusMap[$status] ?? (string) $status;
 
 			if ($this->isReconsuming($entry))
 			{

@@ -146,6 +146,7 @@ final class ModelTest extends AnimeClientTestCase
 	{
 		$response = $this->createMock(\Amp\Http\Client\Response::class);
 		$body = new \Amp\ByteStream\Payload(json_encode(['access_token' => 'foo']));
+		$response->method('getStatus')->willReturn(200);
 		$response->method('getBody')->willReturn($body);
 
 		$this->requestBuilder

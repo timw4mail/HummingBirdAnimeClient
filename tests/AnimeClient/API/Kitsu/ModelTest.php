@@ -201,6 +201,7 @@ final class ModelTest extends AnimeClientTestCase
 	{
 		$response = $this->createMock(\Amp\Http\Client\Response::class);
 		$body = new \Amp\ByteStream\Payload(json_encode(['access_token' => 'foo']));
+		$response->method('getStatus')->willReturn(200);
 		$response
 			->expects($this->once())
 			->method('getBody')
@@ -338,6 +339,7 @@ final class ModelTest extends AnimeClientTestCase
 			->willReturnCallback(function () use ($jsonData) {
 				$response = $this->createMock(\Amp\Http\Client\Response::class);
 				$body = new \Amp\ByteStream\Payload(json_encode($jsonData));
+				$response->method('getStatus')->willReturn(200);
 				$response->method('getBody')->willReturn($body);
 
 				return $response;
@@ -513,6 +515,7 @@ final class ModelTest extends AnimeClientTestCase
 			->willReturnCallback(function () use ($jsonData) {
 				$response = $this->createMock(\Amp\Http\Client\Response::class);
 				$body = new \Amp\ByteStream\Payload(json_encode($jsonData));
+				$response->method('getStatus')->willReturn(200);
 				$response->method('getBody')->willReturn($body);
 
 				return $response;
@@ -654,6 +657,7 @@ final class ModelTest extends AnimeClientTestCase
 			->willReturnCallback(function () use ($jsonData) {
 				$response = $this->createMock(\Amp\Http\Client\Response::class);
 				$body = new \Amp\ByteStream\Payload(json_encode($jsonData));
+				$response->method('getStatus')->willReturn(200);
 				$response->method('getBody')->willReturn($body);
 
 				return $response;
@@ -743,6 +747,7 @@ final class ModelTest extends AnimeClientTestCase
 				$callCount++;
 				$response = $this->createMock(\Amp\Http\Client\Response::class);
 				$body = new \Amp\ByteStream\Payload(json_encode($data));
+				$response->method('getStatus')->willReturn(200);
 				$response->method('getBody')->willReturn($body);
 
 				return $response;
@@ -772,6 +777,7 @@ final class ModelTest extends AnimeClientTestCase
 			->willReturnCallback(function () use ($jsonData) {
 				$response = $this->createMock(\Amp\Http\Client\Response::class);
 				$body = new \Amp\ByteStream\Payload(json_encode($jsonData));
+				$response->method('getStatus')->willReturn(200);
 				$response->method('getBody')->willReturn($body);
 
 				return $response;

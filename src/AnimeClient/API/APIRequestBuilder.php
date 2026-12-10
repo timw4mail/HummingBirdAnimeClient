@@ -76,10 +76,33 @@ abstract class APIRequestBuilder
 	{
 		$request = new Request($uri);
 		$request->setHeader('User-Agent', USER_AGENT);
-		$request->setTcpConnectTimeout(300_000);
-		$request->setTransferTimeout(300_000);
+		$request->setInactivityTimeout(10.0);
+		$request->setTlsHandshakeTimeout(10.0);
+		$request->setTcpConnectTimeout(10.0);
+		$request->setTransferTimeout(30.0);
 
 		return $request;
+	}
+
+	/**
+	 * Redact sensitive headers before writing debug logs
+	 *
+	 * @param array<string, mixed> $headers
+	 * @return array<string, mixed>
+	 */
+	public static function sanitizeHeaders(array $headers): array
+	{
+		$sensitive = ['authorization', 'cookie', 'set-cookie', 'x-api-key'];
+		$sanitized = [];
+
+		foreach ($headers as $name => $value)
+		{
+			$sanitized[$name] = in_array(strtolower($name), $sensitive, true)
+				? ['[REDACTED]']
+				: $value;
+		}
+
+		return $sanitized;
 	}
 
 	/**
@@ -212,12 +235,8 @@ abstract class APIRequestBuilder
 		$this->buildUri();
 
 		$this->logger?->debug('API Request', [
-			'request_url' => $this->request->getUri(),
-			'request_headers' => $this->request->getHeaders(),
-			'request_body' => $this->request
-				->getBody()
-				->getContent()
-				->read(),
+			'request_url' => (string) $this->request->getUri(),
+			'request_headers' => self::sanitizeHeaders($this->request->getHeaders()),
 		]);
 
 		return $this->request;
@@ -226,13 +245,45 @@ abstract class APIRequestBuilder
 	/**
 	 * Get the data from the response of the passed request
 	 *
-	 * @throws Throwable
+	 * @throws FailedResponseException
 	 */
-	public function getResponseData(Request $request): mixed
+	public function getResponseData(Request $request): string
 	{
-		$response = getResponse($request);
+		try
+		{
+			$response = getResponse($request);
+			$status = $response->getStatus();
+			$body = $response->getBody()->buffer();
+		}
+		catch (Throwable $e)
+		{
+			$this->logger?->error('API request failed', [
+				'url' => (string) $request->getUri(),
+				'exception' => $e->getMessage(),
+			]);
 
-		return $response->getBody()->buffer();
+			throw new FailedResponseException(
+				"API request failed: {$e->getMessage()}",
+				0,
+				$e,
+			);
+		}
+
+		if ($status < 200 || $status >= 300)
+		{
+			$this->logger?->warning('Non-2xx API response', [
+				'url' => (string) $request->getUri(),
+				'status' => $status,
+				'body' => mb_substr($body, 0, 500),
+			]);
+
+			throw new FailedResponseException(
+				"API request failed with HTTP status {$status}",
+				$status,
+			);
+		}
+
+		return $body;
 	}
 
 	/**
@@ -286,6 +337,8 @@ abstract class APIRequestBuilder
 
 	/**
 	 * Reset the class state for a new request
+	 *
+	 * @param non-empty-string $type
 	 */
 	private function resetState(null|string $url, string $type = 'GET'): void
 	{
@@ -294,9 +347,9 @@ abstract class APIRequestBuilder
 		$this->path = '';
 		$this->query = '';
 		$this->request = new Request($requestUrl, $type);
-		$this->request->setInactivityTimeout(300_000);
-		$this->request->setTlsHandshakeTimeout(300_000);
-		$this->request->setTcpConnectTimeout(300_000);
-		$this->request->setTransferTimeout(300_000);
+		$this->request->setInactivityTimeout(10.0);
+		$this->request->setTlsHandshakeTimeout(10.0);
+		$this->request->setTcpConnectTimeout(10.0);
+		$this->request->setTransferTimeout(30.0);
 	}
 }

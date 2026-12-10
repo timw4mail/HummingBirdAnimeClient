@@ -117,6 +117,7 @@ final class MangaTest extends AnimeClientTestCase
 		$client = $this->createMock(\Amp\Http\Client\HttpClient::class);
 		$response = $this->createMock(\Amp\Http\Client\Response::class);
 		$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+		$response->method('getStatus')->willReturn(200);
 		$response->method('getBody')->willReturn($body);
 		$client->method('request')->willReturn($response);
 		\Aviat\AnimeClient\getApiClient($client);
@@ -135,6 +136,7 @@ final class MangaTest extends AnimeClientTestCase
 		$client = $this->createMock(\Amp\Http\Client\HttpClient::class);
 		$response = $this->createMock(\Amp\Http\Client\Response::class);
 		$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+		$response->method('getStatus')->willReturn(200);
 		$response->method('getBody')->willReturn($body);
 		$client->method('request')->willReturn($response);
 		\Aviat\AnimeClient\getApiClient($client);
@@ -154,6 +156,7 @@ final class MangaTest extends AnimeClientTestCase
 		$client = $this->createMock(\Amp\Http\Client\HttpClient::class);
 		$response = $this->createMock(\Amp\Http\Client\Response::class);
 		$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+		$response->method('getStatus')->willReturn(200);
 		$response->method('getBody')->willReturn($body);
 		$client->method('request')->willReturn($response);
 		\Aviat\AnimeClient\getApiClient($client);
@@ -173,6 +176,7 @@ final class MangaTest extends AnimeClientTestCase
 		$client = $this->createMock(\Amp\Http\Client\HttpClient::class);
 		$response = $this->createMock(\Amp\Http\Client\Response::class);
 		$body = new \Amp\ByteStream\Payload('{"data": "ok"}');
+		$response->method('getStatus')->willReturn(200);
 		$response->method('getBody')->willReturn($body);
 		$client->method('request')->willReturn($response);
 		\Aviat\AnimeClient\getApiClient($client);

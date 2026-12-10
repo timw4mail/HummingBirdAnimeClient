@@ -35,15 +35,27 @@ final class MangaTransformer extends AbstractTransformer
 	{
 		$item = (array) $item;
 		$base =
-			$item['data']['findMangaBySlug'] ?? $item['data']['findMangaById']
-				?? $item['data']['randomMedia'];
+			$item['data']['findMangaBySlug']
+				?? $item['data']['findMangaById']
+				?? $item['data']['randomMedia']
+				?? null;
+
+		if (! is_array($base))
+		{
+			return MangaPage::from([]);
+		}
+
 		$characters = [];
 		$links = [];
 		$staff = [];
-		$genres = array_map(static fn ($genre) => $genre['title']['en'], $base['categories']['nodes']);
+		$rawGenres = array_filter($base['categories']['nodes'] ?? [], static fn ($c) => $c !== null);
+		$genres = array_values(array_filter(
+			array_map(static fn ($genre) => $genre['title']['en'] ?? null, $rawGenres),
+			static fn ($g) => is_string($g) && $g !== '',
+		));
 		sort($genres);
 
-		$title = $base['titles']['canonical'];
+		$title = $base['titles']['canonical'] ?? '';
 		$titles = Kitsu::getTitles($base['titles']);
 		$titles_more = Kitsu::filterLocalizedTitles($base['titles']);
 
@@ -82,20 +94,27 @@ final class MangaTransformer extends AbstractTransformer
 			krsort($characters);
 		}
 
-		if ((is_countable($base['staff']['nodes']) ? count($base['staff']['nodes']) : 0) > 0)
+		if ((is_countable($base['staff']['nodes'] ?? null) ? count($base['staff']['nodes']) : 0) > 0)
 		{
 			foreach ($base['staff']['nodes'] as $staffing)
 			{
-				$person = $staffing['person'];
-				$role = $staffing['role'];
-				$name = $person['names']['localized'][$person['names']['canonical']];
+				$person = $staffing['person'] ?? null;
+				$role = $staffing['role'] ?? null;
 
 				// If this person object is so broken as to not have a proper image object,
 				// just skip it. No point in showing a role with nothing in it.
-				if ($person === null || $person['id'] === null || $person['image'] === null)
+				if (
+					! is_array($person)
+					|| $person['id'] === null
+					|| ($person['image'] ?? null) === null
+					|| ! is_string($role)
+				)
 				{
 					continue;
 				}
+
+				$canonicalKey = $person['names']['canonical'] ?? '';
+				$name = $person['names']['localized'][$canonicalKey] ?? $canonicalKey;
 
 				if (! array_key_exists($role, $staff))
 				{
@@ -108,7 +127,10 @@ final class MangaTransformer extends AbstractTransformer
 					'name' => $name,
 					'image' => Kitsu::getImage($person),
 				];
+			}
 
+			foreach (array_keys($staff) as $role)
+			{
 				usort($staff[$role], static fn ($a, $b) => $a['name'] <=> $b['name']);
 			}
 
@@ -136,7 +158,7 @@ final class MangaTransformer extends AbstractTransformer
 			'id' => $base['id'],
 			'staff' => $staff,
 			'status' => Kitsu::getPublishingStatus($base['startDate'], $base['endDate'])->value,
-			'synopsis' => $base['description']['en'],
+			'synopsis' => $base['description']['en'] ?? '',
 			'title' => $title,
 			'titles' => $titles,
 			'titles_more' => $titles_more,
