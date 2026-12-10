@@ -1,5 +1,15 @@
 # Changelog
 
+## Version 6
+* Updated PHP requirement to 8.4
+* Hardened Kitsu and AniList API error handling (HTTP status, JSON, and GraphQL error checks, sanitized debug logs, and fixed HTTP client timeout units)
+* Added partial-success handling for dual Kitsu/AniList list mutations so AniList outages log a warning without blocking Kitsu updates
+* Improved authentication and security: halt execution on failed auth checks, clear cached Kitsu tokens on logout, validate same-origin session redirects, escape HTML output in error/collection views, and default Tracy debugger to production mode
+* Fixed controller, routing, and CLI issues (including `lists:sync` comparison/update bugs, native PHP thumbnail clearing, unified CLI/Web DI bootstrap, and proper non-zero CLI exit codes on error)
+* Hardened database transactions, atomic settings writes, and core `Ion` utilities (`Json`, `HtmlView`, `Container`, `ArrayType`)
+* De-duplicated GraphQL request builders, Anime/Manga controllers, status mappings, and view helpers
+* Improved front-end `XMLHttpRequest` error handling, XSS escaping, search/filter edge cases, and session-check behavior, and de-duplicated anime/manga list scripts
+
 ## Version 5.3
 * Update PHP requirement to 8.2
 
