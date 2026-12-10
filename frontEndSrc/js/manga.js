@@ -1,114 +1,32 @@
-import _ from './anime-client.js'
-import { renderSearchResults } from './template-helpers.js'
-import { getNestedProperty, hasNestedProperty } from "./fns";
+import _ from './anime-client.js';
+import { bindMediaSearch, submitMediaIncrement } from './media-list.js';
 
-const search = (query) => {
-	_.show('.cssload-loader');
-	return _.get(_.url('/manga/search'), { query }, (searchResults, status) => {
-		searchResults = JSON.parse(searchResults);
-		_.hide('.cssload-loader');
-		_.$('#series-list')[ 0 ].innerHTML = renderSearchResults('manga', searchResults);
-	});
-};
-
-if (_.hasElement('.manga #search')) {
-	let prevRequest = null
-
-	_.on('#search', 'input', _.throttle(250, (e) => {
-		let query = encodeURIComponent(e.target.value);
-		if (query === '') {
-			return;
-		}
-
-		if (prevRequest !== null) {
-			prevRequest.abort();
-		}
-
-		prevRequest = search(query);
-	}));
-}
+bindMediaSearch('.manga #search', '#search', '/manga/search', 'manga', false);
 
 /**
  * Javascript for editing manga, if logged in
  */
 _.on('.manga.list', 'click', '.edit-buttons button', (e) => {
-	let thisSel = e.target;
-	let parentSel = _.closestParent(e.target, 'article');
-	let type = thisSel.classList.contains('plus-one-chapter') ? 'chapter' : 'volume';
-	let completed = parseInt(_.$(`.${type}s_read`, parentSel)[ 0 ].textContent, 10) || 0;
-	let total = parseInt(_.$(`.${type}_count`, parentSel)[ 0 ].textContent, 10);
-	let title = _.$('.name', parentSel)[ 0 ].textContent;
-
-	if (isNaN(completed)) {
-		completed = 0;
+	const thisSel = e.target;
+	const parentSel = _.closestParent(thisSel, 'article');
+	if (parentSel === null) {
+		return;
 	}
 
-	// Setup the update data
-	let data = {
-		id: parentSel.dataset.kitsuId,
-		anilist_id: parentSel.dataset.anilistId,
-		mal_id: parentSel.dataset.malId,
-		data: {
-			progress: completed
-		}
-	};
-
-	const displayMessage = (type, message) => {
-		_.hide('#loading-shadow');
-		_.showMessage(type, `${message} ${title}`);
-		_.scrollToTop();
+	const type = thisSel.classList.contains('plus-one-chapter') ? 'chapter' : 'volume';
+	const countEl = _.$(`.${type}s_read`, parentSel)[0];
+	const totalEl = _.$(`.${type}_count`, parentSel)[0];
+	const titleEl = _.$('.name', parentSel)[0];
+	if (countEl === undefined || totalEl === undefined || titleEl === undefined) {
+		return;
 	}
 
-	const showError = () => displayMessage('error', 'Failed to update');
-
-	// If the episode count is 0, and incremented,
-	// change status to currently reading
-	if (isNaN(completed) || completed === 0) {
-		data.data.status = 'CURRENT';
-	}
-
-	// If you increment at the last chapter, mark as completed
-	if ((!isNaN(completed)) && (completed + 1) === total) {
-		data.data.status = 'COMPLETED';
-	}
-
-	// Update the total count
-	data.data.progress = ++completed;
-
-	_.show('#loading-shadow');
-
-	_.ajax(_.url('/manga/increment'), {
-		data,
-		dataType: 'json',
-		type: 'POST',
-		mimeType: 'application/json',
-		success: (res) => {
-			try {
-				const resData = JSON.parse(res);
-
-				// Do a rough sanity check for weird errors
-				let updatedProgress = getNestedProperty(resData, 'data.libraryEntry.update.libraryEntry.progress');
-				if (hasNestedProperty(resData, 'error') || updatedProgress !== data.data.progress) {
-					showError();
-					return;
-				}
-
-				// We've completed the series
-				if (getNestedProperty(resData, 'data.libraryEntry.update.libraryEntry.status') === 'COMPLETED') {
-					_.hide(parentSel);
-					displayMessage('success', 'Completed')
-
-					return;
-				}
-
-				// Just a normal update
-				_.$(`.${type}s_read`, parentSel)[ 0 ].textContent = String(completed);
-				displayMessage('success', 'Updated');
-
-			} catch (_) {
-				showError();
-			}
-		},
-		error: showError,
+	submitMediaIncrement({
+		endpoint: '/manga/increment',
+		parentSel,
+		countEl,
+		completed: parseInt(countEl.textContent, 10) || 0,
+		total: parseInt(totalEl.textContent, 10),
+		title: titleEl.textContent,
 	});
 });

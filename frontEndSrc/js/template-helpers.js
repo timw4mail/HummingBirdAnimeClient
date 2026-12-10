@@ -4,8 +4,14 @@ import _ from './anime-client.js';
 // that MAL id is passed
 _.on('main', 'change', '.big-check', (e) => {
 	const id = e.target.id;
-	document.getElementById(`mal_${id}`).checked = true;
-	document.getElementById(`anilist_${id}`).checked = true;
+	const malEl = document.getElementById(`mal_${id}`);
+	const anilistEl = document.getElementById(`anilist_${id}`);
+	if (malEl !== null) {
+		malEl.checked = true;
+	}
+	if (anilistEl !== null) {
+		anilistEl.checked = true;
+	}
 });
 
 /**
@@ -22,17 +28,21 @@ function renderEditLink (type, item, isCollection = false) {
 		return '';
 	}
 
+	const safeType = _.escapeHtml(type);
+	const safeEntryId = encodeURIComponent(String(item.libraryEntry.id ?? ''));
+	const safeEntryStatus = encodeURIComponent(String(item.libraryEntry.status ?? ''));
+
 	return `
 		<div class="row">
 			<span class="edit"><big>[ Already in List ]</big></span>
 		</div>
 		<div class="row">
 			<span class="edit">
-				<a class="bracketed" href="/${type}/edit/${item.libraryEntry.id}/${item.libraryEntry.status}">Edit</a>
+				<a class="bracketed" href="/${safeType}/edit/${safeEntryId}/${safeEntryStatus}">Edit</a>
 			</span>
 		</div>
 		<div class="row"><span class="edit">&nbsp;</span></div>
-	`
+	`;
 }
 
 /**
@@ -44,8 +54,11 @@ function renderEditLink (type, item, isCollection = false) {
  * @returns {String}
  */
 export function renderSearchResults (type, data, isCollection = false) {
+	const safeType = _.escapeHtml(type);
 	return data.map(item => {
-		const titles = item.titles.join('<br />');
+		const titles = (Array.isArray(item.titles) ? item.titles : [])
+			.map(t => _.escapeHtml(t))
+			.join('<br />');
 		let disabled = item.libraryEntry !== null ? 'disabled' : '';
 		const editLink = renderEditLink(type, item, isCollection);
 
@@ -53,16 +66,23 @@ export function renderSearchResults (type, data, isCollection = false) {
 			disabled = '';
 		}
 
+		const safeSlug = _.escapeHtml(item.slug);
+		const safeId = _.escapeHtml(item.id);
+		const safeMalId = _.escapeHtml(item.mal_id ?? '');
+		const safeAnilistId = _.escapeHtml(item.anilist_id ?? '');
+		const safeCover = _.escapeHtml(item.coverImage);
+		const safeTitle = _.escapeHtml(item.canonicalTitle);
+
 		return `
 			<article class="media search ${disabled}">
 				<div class="name">
-					<input type="radio" class="mal-check" id="anilist_${item.slug}" name="anilist_id" value="${item.anilist_id}" ${disabled} />
-					<input type="radio" class="mal-check" id="mal_${item.slug}" name="mal_id" value="${item.mal_id}" ${disabled} />
-					<input type="radio" class="big-check" id="${item.slug}" name="id" value="${item.id}" ${disabled} />
-					<label for="${item.slug}">
-						<img src="${item.coverImage}" alt="" width="220" />
+					<input type="radio" class="mal-check" id="anilist_${safeSlug}" name="anilist_id" value="${safeAnilistId}" ${disabled} />
+					<input type="radio" class="mal-check" id="mal_${safeSlug}" name="mal_id" value="${safeMalId}" ${disabled} />
+					<input type="radio" class="big-check" id="${safeSlug}" name="id" value="${safeId}" ${disabled} />
+					<label for="${safeSlug}">
+						<img src="${safeCover}" alt="" width="220" />
 						<span class="name">
-							${item.canonicalTitle}<br />
+							${safeTitle}<br />
 							<small>${titles}</small>
 						</span>
 					</label>
@@ -71,7 +91,7 @@ export function renderSearchResults (type, data, isCollection = false) {
 					${editLink}
 					<div class="row">
 						<span class="edit">
-							<a class="bracketed" href="/${type}/details/${item.slug}">Info Page</a>
+							<a class="bracketed" href="/${safeType}/details/${encodeURIComponent(String(item.slug ?? ''))}">Info Page</a>
 						</span>
 					</div>
 				</div>

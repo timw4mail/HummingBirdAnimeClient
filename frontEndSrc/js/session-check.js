@@ -15,18 +15,28 @@ import _ from './anime-client.js';
 		visibilityChange = "webkitvisibilitychange";
 	}
 
+	let wasAuthenticated = null;
+
 	function handleVisibilityChange() {
 		// Check the user's session to see if they are currently logged-in
 		// when the page becomes visible
 		if ( ! document[hidden]) {
 			_.get('/heartbeat', (beat) => {
-				const status = JSON.parse(beat)
+				try {
+					const status = JSON.parse(beat);
 
-				// If the session is expired, immediately reload so that
-				// you can't attempt to do an action that requires authentication
-				if (status.hasAuth !== true) {
-					document.removeEventListener(visibilityChange, handleVisibilityChange, false);
-					location.reload();
+					if (wasAuthenticated === null) {
+						wasAuthenticated = status.hasAuth === true;
+						return;
+					}
+
+					// Only reload if an authenticated session expired
+					if (wasAuthenticated && status.hasAuth !== true) {
+						document.removeEventListener(visibilityChange, handleVisibilityChange, false);
+						location.reload();
+					}
+				} catch (_) {
+					// Ignore malformed heartbeat responses
 				}
 			});
 		}
