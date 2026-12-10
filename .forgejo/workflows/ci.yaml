@@ -31,7 +31,7 @@ jobs:
           chmod +x /usr/local/bin/install-php-extensions
           if [ "${{ matrix.php }}" = "8.6" ]; then
             apt-get install -yy --no-install-recommends build-essential autoconf
-            install-php-extensions gd intl zip @composer
+            install-php-extensions gd intl mbstring zip @composer
             git clone --depth 1 --branch develop https://github.com/krakjoe/pcov.git /tmp/pcov
             cd /tmp/pcov
             phpize
@@ -41,7 +41,7 @@ jobs:
             docker-php-ext-enable pcov
             rm -rf /tmp/pcov
           else
-            install-php-extensions gd intl zip pcov @composer
+            install-php-extensions gd intl mbstring zip pcov @composer
           fi
 
       - name: Checkout repository
