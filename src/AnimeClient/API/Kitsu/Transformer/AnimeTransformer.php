@@ -80,14 +80,7 @@ final class AnimeTransformer extends AbstractTransformer
 
 			foreach (array_keys($characters) as $type)
 			{
-				if ($characters[$type] === [])
-				{
-					unset($characters[$type]);
-				}
-				else
-				{
-					uasort($characters[$type], static fn ($a, $b) => $a['name'] <=> $b['name']);
-				}
+				uasort($characters[$type], static fn ($a, $b) => $a['name'] <=> $b['name']);
 			}
 
 			krsort($characters);

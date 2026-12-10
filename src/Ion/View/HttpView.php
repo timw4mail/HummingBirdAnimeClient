@@ -86,6 +86,7 @@ class HttpView implements HttpViewInterface, Stringable
 	 */
 	public static function new(): static
 	{
+		/** @phpstan-ignore new.static */
 		return new static();
 	}
 
@@ -135,7 +136,7 @@ class HttpView implements HttpViewInterface, Stringable
 	/**
 	 * Do a redirect
 	 *
-	 * @param array<string, string> $headers
+	 * @param array<non-empty-string, string|array<string>> $headers
 	 * @throws InvalidArgumentException
 	 */
 	public function redirect(string $url, int $code = 302, array $headers = []): self

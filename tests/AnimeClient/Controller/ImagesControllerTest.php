@@ -60,57 +60,27 @@ final class ImagesControllerTest extends AnimeClientTestCase
 
 	public function testCache(): void
 	{
-		$controller = new ImagesController($this->container);
-
-		ob_start();
-		$controller->cache('anime', '123.jpg');
-		ob_end_clean();
-
-		$this->assertTrue(true);
+		$this->runCache('anime', '123.jpg');
 	}
 
 	public function testCacheManga(): void
 	{
-		$controller = new ImagesController($this->container);
-
-		ob_start();
-		$controller->cache('manga', '456.jpg');
-		ob_end_clean();
-
-		$this->assertTrue(true);
+		$this->runCache('manga', '456.jpg');
 	}
 
 	public function testCacheAvatars(): void
 	{
-		$controller = new ImagesController($this->container);
-
-		ob_start();
-		$controller->cache('avatars', '123.jpg');
-		ob_end_clean();
-
-		$this->assertTrue(true);
+		$this->runCache('avatars', '123.jpg');
 	}
 
 	public function testCacheCharacters(): void
 	{
-		$controller = new ImagesController($this->container);
-
-		ob_start();
-		$controller->cache('characters', '123.jpg');
-		ob_end_clean();
-
-		$this->assertTrue(true);
+		$this->runCache('characters', '123.jpg');
 	}
 
 	public function testCachePeople(): void
 	{
-		$controller = new ImagesController($this->container);
-
-		ob_start();
-		$controller->cache('people', '123.jpg');
-		ob_end_clean();
-
-		$this->assertTrue(true);
+		$this->runCache('people', '123.jpg');
 	}
 
 	public function testCacheNon200(): void
@@ -121,31 +91,39 @@ final class ImagesControllerTest extends AnimeClientTestCase
 		$client->method('request')->willReturn($response);
 		\Aviat\AnimeClient\getApiClient($client);
 
-		$controller = new ImagesController($this->container);
-		ob_start();
-		$controller->cache('anime', 'missing.jpg');
-		ob_end_clean();
-		$this->assertTrue(true);
+		$this->runCache('anime', 'missing.jpg');
 	}
 
 	public function testCacheNoDisplay(): void
 	{
-		$controller = new ImagesController($this->container);
-
-		ob_start();
-		$controller->cache('anime', '123.jpg', false);
-		ob_end_clean();
-
-		$this->assertTrue(true);
+		$this->runCache('anime', '123.jpg', false);
 	}
 
 	public function testCacheWebp(): void
 	{
+		$this->runCache('anime', '123.webp', false, suppressErrors: true);
+	}
+
+	private function runCache(string $type, string $file, bool $display = true, bool $suppressErrors = false): void
+	{
 		$controller = new ImagesController($this->container);
 
 		ob_start();
-		@$controller->cache('anime', '123.webp', false);
-		ob_end_clean();
+		try
+		{
+			if ($suppressErrors)
+			{
+				@$controller->cache($type, $file, $display);
+			}
+			else
+			{
+				$controller->cache($type, $file, $display);
+			}
+		}
+		finally
+		{
+			ob_end_clean();
+		}
 
 		$this->assertTrue(true);
 	}

@@ -259,7 +259,7 @@ final class SyncLists extends BaseCommand
 	 */
 	private function fetchKitsu(MediaType $type): array
 	{
-		return $this->kitsuModel->getSyncList($type());
+		return $this->kitsuModel->getSyncList($type->value);
 	}
 
 	// ------------------------------------------------------------------------
@@ -290,7 +290,7 @@ final class SyncLists extends BaseCommand
 
 			foreach ($listItem['media']['mappings']['nodes'] as $mapping)
 			{
-				$uType = strtoupper($type());
+				$uType = strtoupper($type->value);
 				if ($mapping['externalSite'] === "MYANIMELIST_{$uType}")
 				{
 					$malId = $mapping['externalId'];
@@ -332,9 +332,12 @@ final class SyncLists extends BaseCommand
 	 */
 	private function transformAnilist(MediaType $type, array $data): array
 	{
-		$uType = ucfirst($type());
-		$className = "\\Aviat\\AnimeClient\\API\\Anilist\\Transformer\\{$uType}ListTransformer";
-		$transformer = new $className();
+		$transformer = match ($type)
+		{
+			MediaType::ANIME => new Anilist\Transformer\AnimeListTransformer(),
+			MediaType::MANGA => new Anilist\Transformer\MangaListTransformer(),
+			default => throw new \InvalidArgumentException("Unsupported media type: {$type->value}"),
+		};
 
 		$firstTransformed = [];
 
@@ -390,7 +393,7 @@ final class SyncLists extends BaseCommand
 			}
 
 			$data = $anilistList[$mid]['data'];
-			$data['id'] = $this->kitsuModel->getKitsuIdFromMALId((string) $mid, $type());
+			$data['id'] = $this->kitsuModel->getKitsuIdFromMALId((string) $mid, $type->value);
 			$data['type'] = $type;
 
 			$itemsToAddToKitsu[] = $data;
@@ -790,7 +793,7 @@ final class SyncLists extends BaseCommand
 		{
 			if ($action === SyncAction::UPDATE)
 			{
-				$maybeRequest = $this->anilistModel->updateListItem(FormItem::from($item), $type());
+				$maybeRequest = $this->anilistModel->updateListItem(FormItem::from($item), $type->value);
 				if ($maybeRequest !== null)
 				{
 					$requester->addRequest($maybeRequest, $key);
@@ -803,7 +806,7 @@ final class SyncLists extends BaseCommand
 			{
 				try
 				{
-					$requester->addRequest($this->anilistModel->createFullListItem($item, $type()), $key);
+					$requester->addRequest($this->anilistModel->createFullListItem($item, $type->value), $key);
 				}
 				catch (MissingIdException)
 				{

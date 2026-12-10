@@ -259,15 +259,13 @@ class Container implements ContainerInterface
 		$traitName = ContainerAware::class;
 		$interfaceName = ContainerAwareInterface::class;
 
-		$traits = class_uses($obj);
-		$traitsUsed = is_array($traits) ? $traits : [];
+		$traitsUsed = class_uses($obj);
 		$usesTrait = in_array($traitName, $traitsUsed, true);
 
-		$interfaces = class_implements($obj);
-		$implemented = is_array($interfaces) ? $interfaces : [];
+		$implemented = class_implements($obj);
 		$implementsInterface = in_array($interfaceName, $implemented, true);
 
-		if ($usesTrait || $implementsInterface)
+		if (($usesTrait || $implementsInterface) && method_exists($obj, 'setContainer'))
 		{
 			$obj->setContainer($this);
 		}

@@ -339,7 +339,7 @@ final class Model
 			$data = $this->getList(MediaType::ANIME, $status);
 
 			// Bail out on no data
-			if ($data === null || $data === [])
+			if ($data === [])
 			{
 				return [];
 			}
@@ -383,6 +383,11 @@ final class Model
 
 		foreach ($statuses as $status)
 		{
+			if (! is_string($status) || ! array_key_exists($status, AnimeWatchingStatus::KITSU_TO_TITLE))
+			{
+				continue;
+			}
+
 			$mappedStatus = AnimeWatchingStatus::KITSU_TO_TITLE[$status];
 			$output[$mappedStatus] = $this->getAnimeList($status);
 		}
@@ -512,6 +517,11 @@ final class Model
 
 		foreach ($statuses as $status)
 		{
+			if (! is_string($status) || ! array_key_exists($status, MangaReadingStatus::KITSU_TO_TITLE))
+			{
+				continue;
+			}
+
 			$mappedStatus = MangaReadingStatus::KITSU_TO_TITLE[$status];
 			$output[$mappedStatus] = $this->getMangaList($status);
 		}
@@ -556,7 +566,7 @@ final class Model
 				'slug' => $item['slug'] ?? '',
 				'coverImage' => K::getPosterImage($item),
 				'canonicalTitle' => $item['titles']['canonical'] ?? '',
-				'titles' => array_values(K::getTitles($item['titles'] ?? [])),
+				'titles' => K::getTitles($item['titles'] ?? []),
 				'libraryEntry' => $item['myLibraryEntry'] ?? null,
 			];
 
@@ -671,7 +681,7 @@ final class Model
 			$statusPages[] = $this->getZippedList($queryName, $type, $status);
 		}
 
-		return array_merge(...$statusPages);
+		return array_values(array_merge(...$statusPages));
 	}
 
 	/**
@@ -829,7 +839,7 @@ final class Model
 	private function getListCount(MediaType $type, string $status = ''): int
 	{
 		$args = [
-			'type' => strtoupper($type()),
+			'type' => strtoupper($type->value),
 			'slug' => $this->getUsername(),
 		];
 		if ($status !== '')

@@ -22,7 +22,7 @@ use Aviat\Ion\Type\EventType;
 class Event
 {
 	/**
-	 * @var array<EventType, callable|list<callable>>
+	 * @var array<string, list<callable>>
 	 */
 	protected static array $eventMap = [];
 

@@ -128,7 +128,7 @@ final class CharacterTransformer extends AbstractTransformer
 		{
 			foreach ($voiceMap['voices']['nodes'] as $voice)
 			{
-				$lang = Locale::getDisplayLanguage($voice['locale'], 'en');
+				$lang = Locale::getDisplayLanguage($voice['locale'], 'en') ?: $voice['locale'];
 				$id = $voice['person']['name'];
 				$seriesId = $voiceMap['media']['id'];
 

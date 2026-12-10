@@ -90,18 +90,23 @@ class ArrayType
 		if (array_key_exists($method, $this->nativeMethods))
 		{
 			$func = $this->nativeMethods[$method];
-
-			// Set the current array as the first argument of the method
-			return $func($this->arr, ...$args);
+			if (is_callable($func))
+			{
+				// Set the current array as the first argument of the method
+				return $func($this->arr, ...$args);
+			}
 		}
 
 		// Mapping for in-place methods
 		if (array_key_exists($method, $this->nativeInPlaceMethods))
 		{
 			$func = $this->nativeInPlaceMethods[$method];
-			$func($this->arr, ...$args);
+			if (is_callable($func))
+			{
+				$func($this->arr, ...$args);
 
-			return $this->arr;
+				return $this->arr;
+			}
 		}
 
 		throw new InvalidArgumentException("Method '{$method}' does not exist");

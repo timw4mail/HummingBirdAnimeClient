@@ -109,10 +109,8 @@ final class Settings
 					$value[$flag] = false;
 				}
 
-				if (! array_key_exists('display', $value))
-				{
-					$value['display'] = true;
-				}
+				/** @phpstan-ignore nullCoalesce.offset */
+				$value['display'] ??= true;
 
 				$output[$file][$key] = $value;
 			}

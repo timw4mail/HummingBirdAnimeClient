@@ -22,6 +22,8 @@ use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Json;
 use Laminas\Diactoros\Response as HttpResponse;
 use Laminas\Diactoros\ServerRequestFactory;
+use Monolog\Handler\NullHandler;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Spatie\Snapshots\MatchesSnapshots;
 
@@ -92,6 +94,14 @@ class AnimeClientTestCase extends TestCase
 		// Set up DI container
 		$di = require self::ROOT_DIR . '/app/bootstrap.php';
 		$container = $di($config_array);
+
+		// Replace file loggers with NullHandler so tests never touch app/logs
+		$nullLogger = new Logger('animeclient', [new NullHandler()]);
+		$container->setLogger($nullLogger);
+		foreach (['anilist-request', 'kitsu-request', 'kitsu-graphql'] as $channel)
+		{
+			$container->setLogger(new Logger($channel, [new NullHandler()]), $channel);
+		}
 
 		// Initialize routes
 		if (! $this instanceof DispatcherTest)

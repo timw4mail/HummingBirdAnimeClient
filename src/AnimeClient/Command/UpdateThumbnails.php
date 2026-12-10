@@ -74,14 +74,14 @@ final class UpdateThumbnails extends ClearThumbnails
 	 */
 	public function getImageList(): array
 	{
-		$animeIds = array_map(
+		$animeIds = array_values(array_map(
 			static fn ($item) => $item['media']['id'],
 			$this->kitsuModel->getThumbList('ANIME'),
-		);
-		$mangaIds = array_map(
+		));
+		$mangaIds = array_values(array_map(
 			static fn ($item) => $item['media']['id'],
 			$this->kitsuModel->getThumbList('MANGA'),
-		);
+		));
 
 		return [
 			'anime' => $animeIds,

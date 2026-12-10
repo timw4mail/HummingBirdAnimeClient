@@ -45,6 +45,7 @@ class Friend
 	/**
 	 * Create a friend object
 	 *
+	 * @param F $obj
 	 * @throws InvalidArgumentException
 	 * @throws ReflectionException
 	 */

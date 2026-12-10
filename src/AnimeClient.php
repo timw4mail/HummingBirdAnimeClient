@@ -94,7 +94,7 @@ function loadTomlFile(string $filename): array
 		return [];
 	}
 
-	$file = file_get_contents($filename) ?? '';
+	$file = file_get_contents($filename) ?: '';
 
 	return tomlToArray($file);
 }
@@ -106,7 +106,9 @@ function loadTomlFile(string $filename): array
  */
 function arrayToToml(iterable $data): string
 {
-	return Toml::encode($data);
+	$arrayData = is_array($data) ? $data : iterator_to_array($data);
+
+	return Toml::encode($arrayData);
 }
 
 /**
@@ -116,7 +118,7 @@ function arrayToToml(iterable $data): string
  */
 function tomlToArray(string $toml): array
 {
-	return Toml::decode($toml, asArray: true);
+	return (array) Toml::decode($toml, asArray: true);
 }
 
 // ----------------------------------------------------------------------------
