@@ -66,8 +66,7 @@
 			<div class="row">
 				<span class="edit">
 					<a class="bracketed" title="Edit information about this anime" href="<?=
-					$_->urlFromRoute('edit', [
-						'controller' => 'anime',
+					$_->urlFromRoute('anime.edit', [
 						'id' => $item['id'],
 						'status' => $item['watching_status']
 					]);

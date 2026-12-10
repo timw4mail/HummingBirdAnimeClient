@@ -9,6 +9,8 @@
 * Hardened database transactions, atomic settings writes, and core `Ion` utilities (`Json`, `HtmlView`, `Container`, `ArrayType`)
 * De-duplicated GraphQL request builders, Anime/Manga controllers, status mappings, and view helpers
 * Improved front-end `XMLHttpRequest` error handling, XSS escaping, search/filter edge cases, and session-check behavior, and de-duplicated anime/manga list scripts
+* Replaced `aura/router` and `app/appConf/routes.php` with a custom attribute-based router (`Aviat\Ion\Router\Router`) driven by `#[Controller]`, `#[DefaultController]`, and `#[Route]` controller attributes
+* Fixed PHP 8.6 deprecations in `Stringy` (migrated `mb_ereg_*`, `mb_split`, and `mb_regex_encoding` to UTF-8 PCRE) and `AbstractMediaController` (`anilistWarning` array key warning), and configured PHPUnit to ignore indirect vendor deprecations
 
 ## Version 5.3
 * Update PHP requirement to 8.2

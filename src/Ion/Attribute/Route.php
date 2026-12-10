@@ -22,9 +22,13 @@ class Route
 	final public const GET = 'get';
 	final public const POST = 'post';
 
+	/**
+	 * @param array<string, string> $tokens
+	 */
 	public function __construct(
 		public string $name,
 		public string $path,
 		public string $verb = self::GET,
+		public array $tokens = [],
 	) {}
 }

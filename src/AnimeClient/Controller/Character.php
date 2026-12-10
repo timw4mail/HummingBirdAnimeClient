@@ -23,6 +23,8 @@ use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
 
+use const Aviat\AnimeClient\SLUG_PATTERN;
+
 /**
  * Controller for character description pages
  */
@@ -46,7 +48,9 @@ final class Character extends BaseController
 	/**
 	 * Show information about a character
 	 */
-	#[Route('character', '/character/{slug}')]
+	#[Route('character', '/character/{slug}', tokens: [
+		'slug' => SLUG_PATTERN,
+	])]
 	public function index(string $slug): void
 	{
 		$rawData = $this->model->getCharacter($slug);

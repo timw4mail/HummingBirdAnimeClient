@@ -56,7 +56,9 @@ final class User extends BaseController
 	/**
 	 * Show the user profile page
 	 */
-	#[Route('user_info', '/user/{username}')]
+	#[Route('user_info', '/user/{username}', tokens: [
+		'username' => '.*?',
+	])]
 	public function about(string $username): void
 	{
 		$isMainUser = $username === 'me';

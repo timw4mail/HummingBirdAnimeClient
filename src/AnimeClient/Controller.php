@@ -14,7 +14,6 @@
 
 namespace Aviat\AnimeClient;
 
-use Aura\Router\Generator;
 use Aura\Session\Segment;
 use Aviat\AnimeClient\API\Kitsu\Auth;
 use Aviat\Ion\ConfigInterface;
@@ -24,6 +23,7 @@ use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
 use Aviat\Ion\Event;
 use Aviat\Ion\Exception\DoubleRenderException;
+use Aviat\Ion\Router\Router;
 use Aviat\Ion\Type\EventType;
 use Aviat\Ion\View\HtmlView;
 use Aviat\Ion\View\HttpView;
@@ -68,9 +68,9 @@ class Controller
 	protected UrlGenerator $urlGenerator;
 
 	/**
-	 * Aura url generator
+	 * Router instance for URL generation
 	 */
-	protected Generator $url;
+	protected Router $url;
 
 	/**
 	 * Session segment
@@ -99,7 +99,7 @@ class Controller
 	{
 		$this->setContainer($container);
 
-		$auraUrlGenerator = $container->get('aura-router')->getGenerator();
+		$routerUrlGenerator = $container->get('router');
 		$session = $container->get('session');
 		$urlGenerator = $container->get('url-generator');
 
@@ -109,7 +109,7 @@ class Controller
 		$this->renderHelper = $container->get('render-helper');
 		$this->request = $container->get('request');
 		$this->session = $session->getSegment(SESSION_SEGMENT);
-		$this->url = $auraUrlGenerator;
+		$this->url = $routerUrlGenerator;
 		$this->urlGenerator = $urlGenerator;
 
 		$helper = $container->get('html-helper');
@@ -125,7 +125,7 @@ class Controller
 			'menu_name' => '',
 			'message' => $this->session->getFlash('message'), // Get message box data if it exists
 			'other_type' => 'manga',
-			'url' => $auraUrlGenerator,
+			'url' => $routerUrlGenerator,
 			'url_type' => 'anime',
 			'urlGenerator' => $urlGenerator,
 		];
@@ -246,7 +246,7 @@ class Controller
 		$data = array_merge($this->baseData, $data);
 
 		$route = $router->getRoute();
-		$data['route_path'] = $route !== false ? $route->path : '';
+		$data['route_path'] = $route !== null ? $route->path : '';
 
 		$templatePath = _dir($this->config->get('view_path'), "{$template}.php");
 

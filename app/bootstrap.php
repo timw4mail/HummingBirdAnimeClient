@@ -15,13 +15,13 @@
 namespace Aviat\AnimeClient;
 
 use Aura\Html\HelperLocatorFactory;
-use Aura\Router\RouterContainer;
 use Aura\Session\SessionFactory;
 use Aviat\AnimeClient\API\{Anilist, Kitsu};
 use Aviat\AnimeClient\{Component, Model};
 use Aviat\Banker\Teller;
 use Aviat\Ion\Config;
 use Aviat\Ion\Di\{Container, ContainerInterface};
+use Aviat\Ion\Router\Router;
 use Laminas\Diactoros\ServerRequestFactory;
 use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\RotatingFileHandler;
@@ -77,8 +77,16 @@ return static function (array $configArray = []): Container {
 		return new Teller($config, $logger);
 	});
 
-	// Create Aura Router Object
-	$container->set('aura-router', static fn () => new RouterContainer());
+	// Create Router Object from controller attributes
+	$container->set('router', static function (): Router {
+		$router = new Router();
+		$router->registerControllerDirectory(
+			_dir(SRC_DIR, 'Controller'),
+			DEFAULT_CONTROLLER_NAMESPACE,
+		);
+
+		return $router;
+	});
 
 	// Create Html helpers
 	$container->set('html-helper', static function (ContainerInterface $container) {

@@ -134,7 +134,6 @@ final class Misc extends BaseController
 	/**
 	 * Show information about a character
 	 */
-	#[Route('character', '/character/{slug}')]
 	public function character(string $slug): void
 	{
 		$rawData = $this->model->getCharacter($slug);
@@ -166,7 +165,6 @@ final class Misc extends BaseController
 	/**
 	 * Show information about a person
 	 */
-	#[Route('person', '/people/{slug}')]
 	public function person(string $slug): void
 	{
 		$rawData = $this->model->getPerson($slug);

@@ -87,7 +87,6 @@ class AnimeClientTestCase extends TestCase
 				'file' => $this->testDbFile,
 			],
 			'view_path' => self::TEST_VIEW_DIR,
-			'routes' => require __DIR__ . '/../../app/appConf/routes.php',
 		];
 
 		// Set up DI container
@@ -155,7 +154,7 @@ class AnimeClientTestCase extends TestCase
 			$this->container->set('response', static fn () => new HttpResponse());
 
 			// Reset dependent objects
-			$this->container->clearInstance('aura-router');
+			$this->container->clearInstance('router');
 			$this->container->clearInstance('url-generator');
 			$this->container->clearInstance('render-helper');
 			$this->container->clearInstance('dispatcher');

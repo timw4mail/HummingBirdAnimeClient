@@ -39,7 +39,7 @@ trait ComponentTrait
 			'auth' => $container->get('auth'),
 			'escape' => $helper->escape(),
 			'helper' => $helper,
-			'url' => $container->get('aura-router')->getGenerator(),
+			'url' => $container->get('router'),
 		];
 
 		return renderTemplate(TEMPLATE_DIR . '/' . $path, array_merge($baseData, $data));

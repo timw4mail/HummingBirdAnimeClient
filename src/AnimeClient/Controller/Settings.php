@@ -14,7 +14,6 @@
 
 namespace Aviat\AnimeClient\Controller;
 
-use Aura\Router\Exception\RouteNotFound;
 use Aviat\AnimeClient\API\Anilist\Model as AnilistModel;
 use Aviat\AnimeClient\Controller as BaseController;
 use Aviat\AnimeClient\Model\Settings as SettingsModel;
@@ -23,6 +22,7 @@ use Aviat\Ion\Attribute\Route;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
+use Aviat\Ion\Router\Exception\RouteNotFoundException;
 
 /**
  * Controller for user settings
@@ -78,7 +78,7 @@ final class Settings extends BaseController
 	/**
 	 * Attempt to save the user's settings
 	 *
-	 * @throws RouteNotFound
+	 * @throws RouteNotFoundException
 	 */
 	#[Route('settings-post', '/settings/update', Route::POST)]
 	public function update(): void

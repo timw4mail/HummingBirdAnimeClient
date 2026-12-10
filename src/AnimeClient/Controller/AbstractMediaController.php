@@ -108,8 +108,9 @@ abstract class AbstractMediaController extends BaseController
 
 		if ($result['statusCode'] === 200)
 		{
-			$msg = $result['anilistWarning'] !== null
-				? "Successfully updated {$type} (note: {$result['anilistWarning']})."
+			$anilistWarning = $result['anilistWarning'] ?? null;
+			$msg = $anilistWarning !== null
+				? "Successfully updated {$type} (note: {$anilistWarning})."
 				: "Successfully updated {$type}.";
 			$this->setFlashMessage($msg, 'success');
 			$this->cache->clear();

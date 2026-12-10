@@ -23,6 +23,8 @@ use function Aviat\AnimeClient\createPlaceholderImage;
 use function Aviat\AnimeClient\getResponse;
 use function in_array;
 
+use const Aviat\AnimeClient\SLUG_PATTERN;
+
 /**
  * Controller for handling routes that don't fit elsewhere
  */
@@ -37,7 +39,10 @@ final class Images extends BaseController
 	 * @param bool $display Whether to output the image to the server
 	 * @throws Throwable
 	 */
-	#[Route('image_proxy', '/public/images/{type}/{file}')]
+	#[Route('image_proxy', '/public/images/{type}/{file}', tokens: [
+		'type' => SLUG_PATTERN,
+		'file' => '[a-z0-9\-]+\.[a-z]{3,4}',
+	])]
 	public function cache(string $type, string $file, bool $display = true): void
 	{
 		$currentUrl = (string) $this->request->getUri();

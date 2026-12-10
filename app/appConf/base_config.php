@@ -54,7 +54,4 @@ return array_merge($tomlConfig, [
 	// Cache paths
 	'data_cache_path' => "{$APP_DIR}/cache",
 	'img_cache_path' => "{$ROOT_DIR}/public/images",
-
-	// Included config files
-	'routes' => require 'routes.php',
 ]);

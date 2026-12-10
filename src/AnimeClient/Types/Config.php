@@ -84,11 +84,6 @@ class Config extends AbstractType
 	 */
 	public array $menus = [];
 
-	/**
-	 * @var array<string, mixed>
-	 */
-	public array $routes = [];
-
 	// ------------------------------------------------------------------------
 	// Generated config values
 	// ------------------------------------------------------------------------

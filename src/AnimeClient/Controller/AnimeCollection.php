@@ -14,7 +14,6 @@
 
 namespace Aviat\AnimeClient\Controller;
 
-use Aura\Router\Exception\RouteNotFound;
 use Aviat\AnimeClient\Controller as BaseController;
 use Aviat\AnimeClient\Model\Anime as AnimeModel;
 use Aviat\AnimeClient\Model\AnimeCollection as AnimeCollectionModel;
@@ -24,7 +23,11 @@ use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
 use Aviat\Ion\Exception\DoubleRenderException;
+use Aviat\Ion\Router\Exception\RouteNotFoundException;
 use InvalidArgumentException;
+
+use const Aviat\AnimeClient\ALPHA_SLUG_PATTERN;
+use const Aviat\AnimeClient\NUM_PATTERN;
 
 /**
  * Controller for Anime collection pages
@@ -96,7 +99,9 @@ final class AnimeCollection extends BaseController
 	 * @throws InvalidArgumentException
 	 * @throws NotFoundException
 	 */
-	#[Route('anime.collection.view', '/anime-collection/view{/view}')]
+	#[Route('anime.collection.view', '/anime-collection/view{/view}', tokens: [
+		'view' => ALPHA_SLUG_PATTERN,
+	])]
 	public function view(null|string $view = ''): void
 	{
 		$viewMap = [
@@ -121,10 +126,12 @@ final class AnimeCollection extends BaseController
 	 * @throws ContainerException
 	 * @throws InvalidArgumentException
 	 * @throws NotFoundException
-	 * @throws RouteNotFound
+	 * @throws RouteNotFoundException
 	 */
 	#[Route('anime.collection.add.get', '/anime-collection/add')]
-	#[Route('anime.collection.edit.get', '/anime-collection/edit/{id}')]
+	#[Route('anime.collection.edit.get', '/anime-collection/edit/{id}', tokens: [
+		'id' => NUM_PATTERN,
+	])]
 	public function form(null|string $id = null): void
 	{
 		$this->checkAuth();

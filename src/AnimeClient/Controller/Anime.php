@@ -14,7 +14,6 @@
 
 namespace Aviat\AnimeClient\Controller;
 
-use Aura\Router\Exception\RouteNotFound;
 use Aviat\AnimeClient\API\Enum\AnimeWatchingStatus\Kitsu as KitsuWatchingStatus;
 use Aviat\AnimeClient\API\Kitsu\Transformer\AnimeListTransformer;
 use Aviat\AnimeClient\API\Mapping\AnimeWatchingStatus;
@@ -24,8 +23,12 @@ use Aviat\Ion\Attribute\Route;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
+use Aviat\Ion\Router\Exception\RouteNotFoundException;
 use InvalidArgumentException;
 use Throwable;
+
+use const Aviat\AnimeClient\ALPHA_SLUG_PATTERN;
+use const Aviat\AnimeClient\SLUG_PATTERN;
 
 /**
  * Controller for Anime-related pages
@@ -77,7 +80,10 @@ final class Anime extends AbstractMediaController
 	 * @throws InvalidArgumentException
 	 * @throws Throwable
 	 */
-	#[Route('anime.list', '/anime/{status}{/view}')]
+	#[Route('anime.list', '/anime/{status}{/view}', tokens: [
+		'status' => ALPHA_SLUG_PATTERN,
+		'view' => ALPHA_SLUG_PATTERN,
+	])]
 	public function index(
 		string $status = KitsuWatchingStatus::WATCHING,
 		null|string $view = null,
@@ -128,7 +134,7 @@ final class Anime extends AbstractMediaController
 	 * @throws ContainerException
 	 * @throws InvalidArgumentException
 	 * @throws NotFoundException
-	 * @throws RouteNotFound
+	 * @throws RouteNotFoundException
 	 * @throws Throwable
 	 */
 	#[Route('anime.add.get', '/anime/add')]
@@ -161,7 +167,10 @@ final class Anime extends AbstractMediaController
 	/**
 	 * Form to edit details about a series
 	 */
-	#[Route('anime.edit', '/anime/edit/{id}/{status}')]
+	#[Route('anime.edit', '/anime/edit/{id}/{status}', tokens: [
+		'id' => SLUG_PATTERN,
+		'status' => SLUG_PATTERN,
+	])]
 	public function edit(string $id, string $_status = 'all'): void
 	{
 		$this->checkAuth();
@@ -189,9 +198,7 @@ final class Anime extends AbstractMediaController
 			),
 			'item' => $item,
 			'statuses' => AnimeWatchingStatus::KITSU_TO_TITLE,
-			'action' => $this->url->generate('update.post', [
-				'controller' => 'anime',
-			]),
+			'action' => $this->url->generate('anime.update.post'),
 		]);
 	}
 
@@ -242,7 +249,9 @@ final class Anime extends AbstractMediaController
 	 *
 	 * @throws InvalidArgumentException
 	 */
-	#[Route('anime.details', '/anime/details/{id}')]
+	#[Route('anime.details', '/anime/details/{id}', tokens: [
+		'id' => SLUG_PATTERN,
+	])]
 	public function details(string $id): void
 	{
 		$this->renderDetails(fn () => $this->model->getAnime($id));

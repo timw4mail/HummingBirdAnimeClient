@@ -23,6 +23,9 @@ use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
 
+use const Aviat\AnimeClient\ALPHA_SLUG_PATTERN;
+use const Aviat\AnimeClient\SLUG_PATTERN;
+
 /**
  * Controller for manga list
  */
@@ -67,7 +70,10 @@ final class Manga extends AbstractMediaController
 	/**
 	 * Get a section of the manga list
 	 */
-	#[Route('manga.list', '/manga/{status}{/view}')]
+	#[Route('manga.list', '/manga/{status}{/view}', tokens: [
+		'status' => ALPHA_SLUG_PATTERN,
+		'view' => ALPHA_SLUG_PATTERN,
+	])]
 	public function index(string $status = 'all', null|string $view = ''): void
 	{
 		if (! in_array(
@@ -143,7 +149,10 @@ final class Manga extends AbstractMediaController
 	/**
 	 * Show the manga edit form
 	 */
-	#[Route('manga.edit', '/manga/edit/{id}/{status}')]
+	#[Route('manga.edit', '/manga/edit/{id}/{status}', tokens: [
+		'id' => SLUG_PATTERN,
+		'status' => SLUG_PATTERN,
+	])]
 	public function edit(string $id, string $status = 'All'): void
 	{
 		$this->checkAuth();
@@ -172,9 +181,7 @@ final class Manga extends AbstractMediaController
 			'title' => $title,
 			'status_list' => MangaReadingStatus::KITSU_TO_TITLE,
 			'item' => $item,
-			'action' => $this->url->generate('update.post', [
-				'controller' => 'manga',
-			]),
+			'action' => $this->url->generate('manga.update.post'),
 		]);
 	}
 
@@ -217,7 +224,9 @@ final class Manga extends AbstractMediaController
 	/**
 	 * View details of a manga
 	 */
-	#[Route('manga.details', '/manga/details/{id}')]
+	#[Route('manga.details', '/manga/details/{id}', tokens: [
+		'id' => SLUG_PATTERN,
+	])]
 	public function details(string $id): void
 	{
 		$this->renderDetails(fn () => $this->model->getManga($id));

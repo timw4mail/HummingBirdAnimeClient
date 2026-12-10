@@ -14,12 +14,12 @@
 
 namespace Aviat\AnimeClient;
 
-use Aura\Router\Generator;
 use Aviat\Ion\ConfigInterface;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
 use Aviat\Ion\Exception\ConfigException;
+use Aviat\Ion\Router\Router;
 use Aviat\Ion\Type\StringType;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -39,9 +39,9 @@ abstract class RoutingBase
 	protected ServerRequestInterface $request;
 
 	/**
-	 * Aura url generator
+	 * Router instance for URL generation
 	 */
-	protected Generator $routerUrl;
+	protected Router $routerUrl;
 
 	/**
 	 * Constructor
@@ -55,7 +55,7 @@ abstract class RoutingBase
 	) {
 		$this->config = $container->get('config');
 		$this->request = $container->get('request');
-		$this->routerUrl = $container->get('aura-router')->getGenerator();
+		$this->routerUrl = $container->get('router');
 	}
 
 	/**
@@ -102,6 +102,6 @@ abstract class RoutingBase
 	{
 		$segments = $this->segments();
 
-		return end($segments);
+		return end($segments) ?: '';
 	}
 }

@@ -19,8 +19,7 @@
 							<span class="edit">
 								<a class="bracketed"
 								   title="Edit information about this manga"
-								   href="<?= $_->urlFromRoute('edit', [
-									   'controller' => 'manga',
+								   href="<?= $_->urlFromRoute('manga.edit', [
 									   'id' => $item['id'],
 									   'status' => $name
 								   ]) ?>">

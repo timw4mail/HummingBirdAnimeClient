@@ -14,46 +14,29 @@
 
 namespace Aviat\AnimeClient;
 
-use Aura\Router\Map;
-use Aura\Router\Matcher;
-use Aura\Router\Route;
-use Aura\Router\Rule;
 use Aviat\AnimeClient\API\FailedResponseException;
 use Aviat\Ion\Di\ContainerInterface;
-use Aviat\Ion\Friend;
 use Aviat\Ion\Json;
+use Aviat\Ion\Router\FailureReason;
+use Aviat\Ion\Router\MatchedRoute;
+use Aviat\Ion\Router\Route;
+use Aviat\Ion\Router\Router;
 use Aviat\Ion\Type\StringType;
-use LogicException;
+use ReflectionClass;
 use ReflectionException;
+use Throwable;
 
 use function Aviat\Ion\_dir;
 
 /**
- * Basic routing/ dispatch
+ * Basic routing / dispatch
  */
 final class Dispatcher extends RoutingBase
 {
 	/**
-	 * The route-matching object
+	 * The attribute-based router
 	 */
-	protected Map $router;
-
-	/**
-	 * The route matcher
-	 */
-	protected Matcher $matcher;
-
-	/**
-	 * Routing array
-	 * @var array<string, mixed>
-	 */
-	protected array $routes = [];
-
-	/**
-	 * Routes added to router
-	 * @var list<mixed>
-	 */
-	protected array $outputRoutes = [];
+	protected Router $router;
 
 	/**
 	 * Constructor
@@ -61,12 +44,7 @@ final class Dispatcher extends RoutingBase
 	public function __construct(ContainerInterface $container)
 	{
 		parent::__construct($container);
-		$router = $this->container->get('aura-router');
-		$this->router = $router->getMap();
-
-		$this->matcher = $router->getMatcher();
-		$this->routes = $this->config->get('routes');
-		$this->outputRoutes = $this->setupRoutes();
+		$this->router = $this->container->get('router');
 	}
 
 	/**
@@ -74,7 +52,7 @@ final class Dispatcher extends RoutingBase
 	 *
 	 * @throws ReflectionException
 	 */
-	public function __invoke(null|object $route = null): void
+	public function __invoke(null|MatchedRoute $route = null): void
 	{
 		$logger = $this->container->getLogger();
 
@@ -86,31 +64,23 @@ final class Dispatcher extends RoutingBase
 			$logger?->info(print_r($route, true));
 		}
 
-		if (! $route)
+		if ($route === null)
 		{
-			// If not route was matched, return an appropriate http
-			// error message
 			$errorRoute = $this->getErrorParams();
-			$controllerName = DEFAULT_CONTROLLER;
-			$actionMethod = $errorRoute['action_method'];
-			$params = $errorRoute['params'];
-			$this->call($controllerName, $actionMethod, $params);
+			$this->call(DEFAULT_CONTROLLER, $errorRoute['action_method'], $errorRoute['params']);
 
 			return;
 		}
 
-		$parsed = $this->processRoute(new Friend($route));
-		$controllerName = $parsed['controller_name'];
-		$actionMethod = $parsed['action_method'];
-		$params = $parsed['params'];
+		$logger?->info(Json::encode($route->params));
 
-		$this->call($controllerName, $actionMethod, $params);
+		$this->call($route->controller, $route->action, $route->params);
 	}
 
 	/**
-	 * Get the current route object, if one matches
+	 * Get the current matched route object, if one matches
 	 */
-	public function getRoute(): Route|false
+	public function getRoute(): null|MatchedRoute
 	{
 		$logger = $this->container->getLogger();
 
@@ -125,80 +95,17 @@ final class Dispatcher extends RoutingBase
 			], true));
 		}
 
-		return $this->matcher->match($this->request);
+		return $this->router->match($this->request);
 	}
 
 	/**
-	 * Get list of routes applied
+	 * Get list of registered routes
 	 *
-	 * @return mixed[]
+	 * @return array<string, Route>
 	 */
 	public function getOutputRoutes(): array
 	{
-		return $this->outputRoutes;
-	}
-
-	/**
-	 * Parse out the arguments for the appropriate controller for
-	 * the current route
-	 *
-	 * @param Friend<Route> $route
-	 * @throws LogicException
-	 * @return array<string, mixed>
-	 */
-	protected function processRoute(Friend $route): array
-	{
-		if (! array_key_exists('controller', $route->attributes))
-		{
-			throw new LogicException('Missing controller');
-		}
-
-		$controllerName = $route->attributes['controller'];
-
-		// Get the full namespace for a controller if a short name is given
-		if (! str_contains($controllerName, '\\'))
-		{
-			$map = $this->getControllerList();
-			if (! array_key_exists($controllerName, $map))
-			{
-				return [
-					'controller_name' => DEFAULT_CONTROLLER,
-					'action_method' => NOT_FOUND_METHOD,
-					'params' => [],
-				];
-			}
-
-			$controllerName = $map[$controllerName];
-		}
-
-		$actionMethod = array_key_exists('action', $route->attributes)
-			? $route->attributes['action']
-			: NOT_FOUND_METHOD;
-
-		$params = [];
-		if ($route->__get('tokens') !== [])
-		{
-			$tokens = array_keys($route->__get('tokens'));
-
-			foreach ($tokens as $param)
-			{
-				if (! array_key_exists($param, $route->attributes))
-				{
-					continue;
-				}
-
-				$params[$param] = $route->attributes[$param];
-			}
-		}
-
-		$logger = $this->container->getLogger();
-		$logger?->info(Json::encode($params));
-
-		return [
-			'controller_name' => $controllerName,
-			'action_method' => $actionMethod,
-			'params' => $params,
-		];
+		return $this->router->getRoutes();
 	}
 
 	/**
@@ -226,6 +133,7 @@ final class Dispatcher extends RoutingBase
 
 	/**
 	 * Get the list of controllers in the default namespace
+	 *
 	 * @return array<string, string>
 	 */
 	public function getControllerList(): array
@@ -252,7 +160,7 @@ final class Dispatcher extends RoutingBase
 			$path = (string) StringType::from($rawClassName)->dasherize();
 			$className = trim($defaultNamespace . '\\' . $rawClassName, '\\');
 
-			if (class_exists($className) && new \ReflectionClass($className)->isAbstract())
+			if (class_exists($className) && new ReflectionClass($className)->isAbstract())
 			{
 				continue;
 			}
@@ -264,8 +172,7 @@ final class Dispatcher extends RoutingBase
 	}
 
 	/**
-	 * Create the controller object and call the appropriate
-	 * method
+	 * Create the controller object and call the appropriate method
 	 *
 	 * @param string $controllerName - The full namespace of the controller class
 	 * @param array<mixed> $params
@@ -323,7 +230,7 @@ final class Dispatcher extends RoutingBase
 				'Failed to retrieve data from API (╯°□°)╯︵ ┻━┻',
 			);
 		}
-		catch (\Throwable $e)
+		catch (Throwable $e)
 		{
 			$logger?->error('Unhandled exception in controller dispatch', [
 				'controller' => $controllerName,
@@ -353,15 +260,14 @@ final class Dispatcher extends RoutingBase
 	}
 
 	/**
-	 * Get the appropriate params for the error page
-	 * passed on the failed route
+	 * Get the appropriate params for the error page based on the failed route
 	 *
 	 * @return array<string, mixed>
 	 */
 	protected function getErrorParams(): array
 	{
 		$logger = $this->container->getLogger();
-		$failure = $this->matcher->getFailedRoute();
+		$failure = $this->router->getFailedReason();
 
 		if ($logger !== null)
 		{
@@ -370,12 +276,11 @@ final class Dispatcher extends RoutingBase
 		}
 
 		$actionMethod = ERROR_MESSAGE_METHOD;
-
 		$params = [];
 
-		switch ($failure?->failedRule)
+		switch ($failure)
 		{
-			case Rule\Allows::class:
+			case FailureReason::METHOD_NOT_ALLOWED:
 				$params = [
 					'http_code' => 405,
 					'title' => '405 Method Not Allowed',
@@ -383,16 +288,7 @@ final class Dispatcher extends RoutingBase
 				];
 				break;
 
-			case Rule\Accepts::class:
-				$params = [
-					'http_code' => 406,
-					'title' => '406 Not Acceptable',
-					'message' => 'Unacceptable content type',
-				];
-				break;
-
 			default:
-				// Fall back to a 404 message
 				$actionMethod = NOT_FOUND_METHOD;
 				break;
 		}
@@ -401,78 +297,6 @@ final class Dispatcher extends RoutingBase
 			'params' => $params,
 			'action_method' => $actionMethod,
 		];
-	}
-
-	/**
-	 * Clear all existing routes from the router
-	 */
-	protected function clearRoutes(): void
-	{
-		$friend = new Friend($this->router);
-		$friend->routes = [];
-	}
-
-	/**
-	 * Select controller based on the current url, and apply its relevant routes
-	 * @return list<mixed>
-	 */
-	protected function setupRoutes(): array
-	{
-		$this->clearRoutes();
-		$routeType = $this->getController();
-
-		// Add routes
-		$routes = [];
-		$controllerMap = $this->getControllerList();
-
-		foreach ($this->routes as $name => &$route)
-		{
-			$path = $route['path'] ?? '';
-			unset($route['path']);
-
-			$controllerClass = array_key_exists($routeType, $controllerMap)
-				? $controllerMap[$routeType]
-				: DEFAULT_CONTROLLER;
-
-			// If there's an explicit controller, try to find
-			// the full namespaced class name
-			if (array_key_exists('controller', $route))
-			{
-				$controllerKey = $route['controller'];
-				if (array_key_exists($controllerKey, $controllerMap))
-				{
-					$controllerClass = $controllerMap[$controllerKey];
-				}
-			}
-
-			// Prepend the controller to the route parameters
-			$route['controller'] = $controllerClass;
-
-			// Select the appropriate router method based on the http verb
-			$verb = array_key_exists('verb', $route)
-				? strtolower($route['verb'])
-				: 'get';
-
-			// Add the route to the router object
-			if (! array_key_exists('tokens', $route))
-			{
-				$routes[] = $this->router->{$verb}($name, $path)->defaults($route);
-
-				continue;
-			}
-
-			$tokens = $route['tokens'];
-			unset($route['tokens']);
-
-			$routes[] = $this->router
-				->{$verb}($name, $path)
-				->defaults($route)
-				->tokens($tokens);
-		}
-
-		unset($route);
-
-		return $routes;
 	}
 }
 

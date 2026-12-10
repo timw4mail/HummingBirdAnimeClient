@@ -31,8 +31,7 @@
 				<tr id="manga-<?= $item['id'] ?>">
 					<?php if($_->isAuthenticated()): ?>
 					<td>
-						<a class="bracketed" href="<?= $_->urlFromRoute('edit', [
-							'controller' => 'manga',
+						<a class="bracketed" href="<?= $_->urlFromRoute('manga.edit', [
 							'id' => $item['id'],
 							'status' => $name
 						]) ?>">Edit</a>

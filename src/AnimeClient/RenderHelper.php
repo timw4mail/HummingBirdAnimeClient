@@ -59,9 +59,9 @@ class RenderHelper
 	protected ServerRequestInterface $request;
 
 	/**
-	 * Aura url generator
+	 * Router instance for URL generation
 	 */
-	protected \Aura\Router\Generator $url;
+	protected \Aviat\Ion\Router\Router $url;
 
 	/**
 	 * Url generation class
@@ -78,7 +78,7 @@ class RenderHelper
 		$this->h = $container->get('html-helper');
 		$this->escape = $this->h->escape();
 		$this->request = $this->container->get('request');
-		$this->url = $container->get('aura-router')->getGenerator();
+		$this->url = $container->get('router');
 		$this->urlGenerator = $container->get('url-generator');
 	}
 

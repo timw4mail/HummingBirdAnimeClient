@@ -17,6 +17,7 @@ namespace Aviat\AnimeClient;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
+use Aviat\Ion\Router\Exception\RouteNotFoundException;
 use InvalidArgumentException;
 
 /**
@@ -56,9 +57,9 @@ class UrlGenerator extends RoutingBase
 
 	/**
 	 * @param string $route
-	 * @param list<int|string> $args
+	 * @param array<string, int|string> $args
 	 * @return string
-	 * @throws \Aura\Router\Exception\RouteNotFound
+	 * @throws RouteNotFoundException
 	 */
 	public function fromRoute(string $route, array $args = []): string
 	{

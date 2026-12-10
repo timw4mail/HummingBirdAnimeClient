@@ -22,6 +22,8 @@ use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
 
+use const Aviat\AnimeClient\SLUG_PATTERN;
+
 /**
  * Controller for Anime-related pages
  */
@@ -52,7 +54,9 @@ final class History extends BaseController
 		$this->mangaModel = $container->get('manga-model');
 	}
 
-	#[Route('history', '/history/{type}')]
+	#[Route('history', '/history/{type}', tokens: [
+		'type' => SLUG_PATTERN,
+	])]
 	public function index(string $type = 'anime'): void
 	{
 		match ($type) {
