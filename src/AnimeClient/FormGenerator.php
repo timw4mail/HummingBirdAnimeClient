@@ -14,7 +14,9 @@
 
 namespace Aviat\AnimeClient;
 
+use Aura\Html\Helper\Input;
 use Aura\Html\HelperLocator;
+use Stringable;
 use Aviat\Ion\Di\ContainerInterface;
 use Aviat\Ion\Di\Exception\ContainerException;
 use Aviat\Ion\Di\Exception\NotFoundException;
@@ -60,7 +62,7 @@ final class FormGenerator
 
 		if ($display === false)
 		{
-			return (string) $this->helper->input([
+			return $this->renderInput([
 				'type' => 'hidden',
 				'name' => $name,
 				'value' => $value,
@@ -110,6 +112,20 @@ final class FormGenerator
 			$params['attribs'][$key] = $form[$key];
 		}
 
-		return (string) $this->helper->input($params);
+		return $this->renderInput($params);
+	}
+
+	/**
+	 * Render an input element using the Aura.Html input helper
+	 *
+	 * @param array<string, mixed> $spec
+	 */
+	private function renderInput(array $spec): string
+	{
+		/** @var Input $input */
+		$input = $this->helper->get('input');
+		$result = $input($spec);
+
+		return (is_string($result) || $result instanceof Stringable) ? (string) $result : '';
 	}
 }
