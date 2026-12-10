@@ -29,7 +29,11 @@ jobs:
             -o /usr/local/bin/install-php-extensions \
             https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions
           chmod +x /usr/local/bin/install-php-extensions
-          install-php-extensions gd intl zip pcov @composer
+          if [ "${{ matrix.php }}" = "8.6" ]; then
+            install-php-extensions gd intl zip krakjoe/pcov@develop @composer
+          else
+            install-php-extensions gd intl zip pcov @composer
+          fi
 
       - name: Checkout repository
         uses: actions/checkout@v4
