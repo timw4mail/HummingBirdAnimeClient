@@ -30,7 +30,7 @@ const SESSION_SEGMENT = 'Aviat\AnimeClient\Auth';
 
 const SRC_DIR = __DIR__;
 
-const USER_AGENT = "Tim's Anime Client/5.3";
+const USER_AGENT = "Tim's Anime Client/6.0";
 
 // Regex patterns
 const ALPHA_SLUG_PATTERN = '[a-zA-Z_]+';

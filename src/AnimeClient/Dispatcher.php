@@ -64,6 +64,11 @@ final class Dispatcher extends RoutingBase
 			$logger?->info(print_r($route, true));
 		}
 
+		if ($this->isRateLimited($route))
+		{
+			return;
+		}
+
 		if ($route === null)
 		{
 			$errorRoute = $this->getErrorParams();
@@ -75,6 +80,84 @@ final class Dispatcher extends RoutingBase
 		$logger?->info(Json::encode($route->params));
 
 		$this->call($route->controller, $route->action, $route->params);
+	}
+
+	/**
+	 * Track the request IP and enforce configured rate limits.
+	 */
+	private function isRateLimited(null|MatchedRoute $route): bool
+	{
+		$rateLimitConfig = (array) ($this->config->get('rate_limit') ?? []);
+		if (! ($rateLimitConfig['enabled'] ?? false))
+		{
+			return false;
+		}
+
+		if (
+			! $this->container->has('ip-resolver')
+			|| ! $this->container->has('ip-tracker')
+			|| ! $this->container->has('rate-limiter')
+		) {
+			return false;
+		}
+
+		/** @var Security\ClientIpResolver $ipResolver */
+		$ipResolver = $this->container->get('ip-resolver');
+		/** @var Security\IpTracker $ipTracker */
+		$ipTracker = $this->container->get('ip-tracker');
+		/** @var Security\RateLimiter $rateLimiter */
+		$rateLimiter = $this->container->get('rate-limiter');
+
+		$ip = $ipResolver->resolve($this->request);
+		$path = $this->request->getUri()->getPath();
+		$userAgent = $this->request->getHeaderLine('User-Agent');
+		$result = $rateLimiter->check($ip, $route?->name);
+
+		$ipTracker->recordHit($ip, $path, $userAgent, ! $result->allowed);
+
+		if ($result->allowed)
+		{
+			return false;
+		}
+
+		if ($result->blocked)
+		{
+			$this->container->getLogger()?->warning('Blocked IP access attempt', [
+				'ip' => $ip,
+				'path' => $path,
+				'route' => $route?->name,
+			]);
+
+			$this->getDefaultController()->errorPage(
+				403,
+				'Forbidden',
+				'Access denied.',
+			);
+
+			return true;
+		}
+
+		$this->container->getLogger()?->warning('Rate limit exceeded', [
+			'ip' => $ip,
+			'path' => $path,
+			'route' => $route?->name,
+			'bucket' => $result->bucket,
+			'retry_after' => $result->retryAfter,
+		]);
+
+		$this->getDefaultController()->errorPage(
+			429,
+			'Too Many Requests',
+			'Rate limit exceeded. Please try again later.',
+			headers: [
+				'Retry-After' => (string) $result->retryAfter,
+				'X-RateLimit-Limit' => (string) $result->limit,
+				'X-RateLimit-Remaining' => (string) $result->remaining,
+				'X-RateLimit-Reset' => (string) $result->resetAt,
+			],
+		);
+
+		return true;
 	}
 
 	/**

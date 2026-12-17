@@ -311,6 +311,7 @@ class Controller
 	/**
 	 * Display a generic error page
 	 *
+	 * @param array<string, string> $headers
 	 * @throws InvalidArgumentException
 	 */
 	public function errorPage(
@@ -318,7 +319,14 @@ class Controller
 		string $title,
 		string $message,
 		string $longMessage = '',
+		array $headers = [],
 	): void {
+		$view = new HtmlView($this->container);
+		foreach ($headers as $name => $value)
+		{
+			$view->addHeader($name, $value);
+		}
+
 		$this->outputHTML(
 			'error',
 			[
@@ -326,7 +334,7 @@ class Controller
 				'message' => $message,
 				'long_message' => $longMessage,
 			],
-			null,
+			$view,
 			$httpCode,
 		);
 	}

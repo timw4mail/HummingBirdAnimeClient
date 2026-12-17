@@ -23,7 +23,8 @@ try
 		'refresh:cache' => Command\CachePrime::class,
 		'refresh:thumbnails' => Command\UpdateThumbnails::class,
 		'lists:sync' => Command\SyncLists::class,
-		'sync:lists' => Command\SyncLists::class
+		'sync:lists' => Command\SyncLists::class,
+		'ip:stats' => Command\IpStats::class,
 	]))->run();
 }
 catch (Throwable $e)

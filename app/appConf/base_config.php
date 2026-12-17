@@ -54,4 +54,28 @@ return array_merge($tomlConfig, [
 	// Cache paths
 	'data_cache_path' => "{$APP_DIR}/cache",
 	'img_cache_path' => "{$ROOT_DIR}/public/images",
+
+	// Rate limiting & IP tracking
+	'rate_limit' => [
+		'enabled' => true,
+		'global' => [
+			'limit' => 120,
+			'window' => 60,
+		],
+		'routes' => [
+			'login.post' => [
+				'limit' => 5,
+				'window' => 300,
+			],
+			'cache_purge' => [
+				'limit' => 10,
+				'window' => 60,
+			],
+		],
+		'trusted_proxies' => [],
+		'blocked_ips' => [
+			'2a03:2800:f806::/48',
+		],
+		'db_path' => "{$APP_DIR}/cache/rate_limit.sqlite",
+	],
 ]);

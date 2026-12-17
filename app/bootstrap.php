@@ -17,7 +17,7 @@ namespace Aviat\AnimeClient;
 use Aura\Html\HelperLocatorFactory;
 use Aura\Session\SessionFactory;
 use Aviat\AnimeClient\API\{Anilist, Kitsu};
-use Aviat\AnimeClient\{Component, Model};
+use Aviat\AnimeClient\{Component, Model, Security};
 use Aviat\Banker\Teller;
 use Aviat\Ion\Config;
 use Aviat\Ion\Di\{Container, ContainerInterface};
@@ -195,6 +195,38 @@ return static function (array $configArray = []): Container {
 	$container->setSimple('auth', Kitsu\Auth::class);
 	$container->setSimple('url-generator', UrlGenerator::class);
 	$container->setSimple('render-helper', RenderHelper::class);
+
+	// Security: IP Tracking & Rate Limiting
+	$container->set('ip-resolver', static function (ContainerInterface $container): Security\ClientIpResolver {
+		$rateLimitConfig = (array) ($container->get('config')->get('rate_limit') ?? []);
+		$trustedProxies = is_array($rateLimitConfig['trusted_proxies'] ?? null)
+			? array_values(array_filter($rateLimitConfig['trusted_proxies'], 'is_string'))
+			: [];
+
+		return new Security\ClientIpResolver($trustedProxies);
+	});
+	$container->set('ip-tracker', static function (ContainerInterface $container): Security\IpTracker {
+		$config = $container->get('config');
+		$rateLimitConfig = (array) ($config->get('rate_limit') ?? []);
+		$dbPath = is_string($rateLimitConfig['db_path'] ?? null) && $rateLimitConfig['db_path'] !== ''
+			? $rateLimitConfig['db_path']
+			: _dir((string) $config->get('data_cache_path'), 'rate_limit.sqlite');
+
+		return new Security\IpTracker($dbPath);
+	});
+	$container->set('rate-limiter', static function (ContainerInterface $container): Security\RateLimiter {
+		$config = $container->get('config');
+		$rateLimitConfig = (array) ($config->get('rate_limit') ?? []);
+		$cacheConfig = (array) ($config->get('cache') ?? []);
+		$useCache = ($cacheConfig['driver'] ?? 'null') !== 'null';
+
+		return new Security\RateLimiter(
+			$container->get('cache'),
+			$container->get('ip-tracker'),
+			$rateLimitConfig,
+			$useCache,
+		);
+	});
 
 	// -------------------------------------------------------------------------
 	// Dispatcher

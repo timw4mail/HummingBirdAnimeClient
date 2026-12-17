@@ -107,6 +107,17 @@ final class Misc extends BaseController
 			return;
 		}
 
+		$ip = $this->container->has('ip-resolver')
+			? $this->container->get('ip-resolver')->resolve($this->request)
+			: ($this->request->getServerParams()['REMOTE_ADDR'] ?? '');
+
+		$this->container->getLogger()?->warning('Login attempt failed', [
+			'ip' => $ip,
+			'reason' => (! is_string($password) || $password === '')
+				? 'empty_password'
+				: 'authentication_failed',
+		]);
+
 		$this->setFlashMessage('Invalid username or password.');
 		$this->redirect($this->url->generate('login'), 303);
 	}

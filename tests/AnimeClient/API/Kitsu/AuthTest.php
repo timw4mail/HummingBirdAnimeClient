@@ -157,4 +157,20 @@ final class AuthTest extends AnimeClientTestCase
 
 		$this->assertEquals('new_access_token', $this->auth->getAuthToken());
 	}
+
+	public function testAuthenticateIgnoresSkewedCreatedAt(): void
+	{
+		$this->kitsuModel
+			->expects($this->once())
+			->method('authenticate')
+			->willReturn([
+				'access_token' => 'test_access_token',
+				'refresh_token' => 'test_refresh_token',
+				'expires_in' => 3600,
+				'created_at' => time() - 86400 * 10,
+			]);
+
+		$this->assertTrue($this->auth->authenticate('password'));
+		$this->assertTrue($this->auth->isAuthenticated());
+	}
 }

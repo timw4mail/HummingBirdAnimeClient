@@ -26,6 +26,8 @@ class Config extends AbstractType
 
 	public null|Config\Database $database;
 
+	public null|Config\RateLimit $rate_limit;
+
 	// ------------------------------------------------------------------------
 	// Settings in config.toml
 	// ------------------------------------------------------------------------
@@ -113,5 +115,10 @@ class Config extends AbstractType
 	public function setDatabase(mixed $data): void
 	{
 		$this->database = Config\Database::from($data);
+	}
+
+	public function setRate_limit(mixed $data): void
+	{
+		$this->rate_limit = Config\RateLimit::from($data);
 	}
 }

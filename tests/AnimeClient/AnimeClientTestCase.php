@@ -89,6 +89,10 @@ class AnimeClientTestCase extends TestCase
 				'file' => $this->testDbFile,
 			],
 			'view_path' => self::TEST_VIEW_DIR,
+			'rate_limit' => [
+				'enabled' => false,
+				'db_path' => _dir(self::TEST_DATA_DIR, 'cache', 'rate_limit_test.sqlite'),
+			],
 		];
 
 		// Set up DI container
