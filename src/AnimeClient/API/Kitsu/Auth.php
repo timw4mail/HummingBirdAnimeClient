@@ -170,33 +170,45 @@ final class Auth
 	 */
 	private function storeAuth(array|false $auth): bool
 	{
-		if (
-			is_array($auth)
-			&& isset($auth['access_token'], $auth['refresh_token'], $auth['created_at'], $auth['expires_in'])
-		) {
-			$expire_time = (int) $auth['created_at'] + (int) $auth['expires_in'];
-
-			// Set the token in the cache for command line operations
-			// Set the token expiration in the cache
-			// Set the refresh token in the cache
-			$saved = $this->cache->setMultiple([
-				K::AUTH_TOKEN_CACHE_KEY => $auth['access_token'],
-				K::AUTH_TOKEN_EXP_CACHE_KEY => $expire_time,
-				K::AUTH_TOKEN_REFRESH_CACHE_KEY => $auth['refresh_token'],
-			]);
-
-			// Set the session values
-			if ($saved)
-			{
-				$this->segment->set('auth_token', $auth['access_token']);
-				$this->segment->set('auth_token_expires', $expire_time);
-				$this->segment->set('refresh_token', $auth['refresh_token']);
-
-				return true;
-			}
+		if ($auth === false)
+		{
+			return false;
 		}
 
-		return false;
+		if (! isset($auth['access_token'], $auth['refresh_token'], $auth['expires_in']))
+		{
+			$this->container->getLogger()?->warning('Kitsu authentication response missing required token fields', [
+				'keys' => array_keys($auth),
+			]);
+
+			return false;
+		}
+
+		// Compute expiration from local time() + expires_in to avoid clock-skew issues with remote created_at
+		$expire_time = time() + (int) $auth['expires_in'];
+
+		// Set the token in the cache for command line operations
+		// Set the token expiration in the cache
+		// Set the refresh token in the cache
+		$saved = $this->cache->setMultiple([
+			K::AUTH_TOKEN_CACHE_KEY => $auth['access_token'],
+			K::AUTH_TOKEN_EXP_CACHE_KEY => $expire_time,
+			K::AUTH_TOKEN_REFRESH_CACHE_KEY => $auth['refresh_token'],
+		]);
+
+		// Set the session values
+		if (! $saved)
+		{
+			$this->container->getLogger()?->error('Failed to store Kitsu authentication tokens in cache');
+
+			return false;
+		}
+
+		$this->segment->set('auth_token', $auth['access_token']);
+		$this->segment->set('auth_token_expires', $expire_time);
+		$this->segment->set('refresh_token', $auth['refresh_token']);
+
+		return true;
 	}
 }
 
