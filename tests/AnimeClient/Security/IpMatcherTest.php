@@ -51,4 +51,17 @@ final class IpMatcherTest extends TestCase
 		$this->assertFalse(IpMatcher::matchesAny('192.168.1.128', $patterns));
 		$this->assertTrue(IpMatcher::matchesAny('2a03:2800:f806:abcd::42', $patterns));
 	}
+
+	public function testIsValidPattern(): void
+	{
+		$this->assertTrue(IpMatcher::isValidPattern('198.51.100.1'));
+		$this->assertTrue(IpMatcher::isValidPattern('2a03:2800:f806::/48'));
+		$this->assertTrue(IpMatcher::isValidPattern('10.0.0.0/8'));
+
+		$this->assertFalse(IpMatcher::isValidPattern(''));
+		$this->assertFalse(IpMatcher::isValidPattern('not-an-ip'));
+		$this->assertFalse(IpMatcher::isValidPattern('192.168.1.0/33'));
+		$this->assertFalse(IpMatcher::isValidPattern('2a03:2800:f806::/129'));
+		$this->assertFalse(IpMatcher::isValidPattern('2a03:2800:f806::/abc'));
+	}
 }

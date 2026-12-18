@@ -65,6 +65,45 @@ final class IpMatcher
 	}
 
 	/**
+	 * Check whether an IP or CIDR pattern is syntactically valid.
+	 */
+	public static function isValidPattern(string $pattern): bool
+	{
+		$pattern = trim($pattern);
+		if ($pattern === '')
+		{
+			return false;
+		}
+
+		if (! str_contains($pattern, '/'))
+		{
+			return filter_var($pattern, FILTER_VALIDATE_IP) !== false;
+		}
+
+		$parts = explode('/', $pattern, 2);
+		if (count($parts) !== 2)
+		{
+			return false;
+		}
+
+		[$subnet, $prefixLengthStr] = $parts;
+		if (! ctype_digit($prefixLengthStr))
+		{
+			return false;
+		}
+
+		$subnetBin = inet_pton($subnet);
+		if ($subnetBin === false)
+		{
+			return false;
+		}
+
+		$prefixLength = (int) $prefixLengthStr;
+
+		return $prefixLength >= 0 && $prefixLength <= strlen($subnetBin) * 8;
+	}
+
+	/**
 	 * Check whether an IP falls within a CIDR subnet.
 	 */
 	public static function matchesCidr(string $ip, string $cidr): bool

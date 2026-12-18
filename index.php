@@ -48,6 +48,23 @@ $overrideConfig = file_exists($overrideFile)
 
 $configArray = array_replace_recursive($baseConfig, $config, $overrideConfig);
 
+// Replace list-type rate_limit keys wholesale instead of merging indices with base_config
+foreach ([$config, $overrideConfig] as $layer)
+{
+	if (! isset($layer['rate_limit']) || ! is_array($layer['rate_limit']))
+	{
+		continue;
+	}
+
+	foreach (['blocked_ips', 'trusted_proxies'] as $listKey)
+	{
+		if (array_key_exists($listKey, $layer['rate_limit']) && is_array($layer['rate_limit'][$listKey]))
+		{
+			$configArray['rate_limit'][$listKey] = $layer['rate_limit'][$listKey];
+		}
+	}
+}
+
 $checkedConfig = ConfigType::check($configArray);
 
 // Set the timezone for date display

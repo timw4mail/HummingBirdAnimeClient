@@ -10,6 +10,7 @@ $sectionMapping = [
 	'config' => 'General Settings',
 	'cache' => 'Caching',
 	'database' => 'Collection Database Settings',
+	'rate_limit' => 'Security',
 ];
 
 $hiddenFields = [];
@@ -29,9 +30,12 @@ $nestedPrefix = 'config';
 				<label for="settings-tab<?= $i ?>"><h3><?= $sectionMapping[$section] ?></h3></label>
 				<section class="content">
 					<?php
-						($section === 'anilist')
-							? require __DIR__ . '/_anilist.php'
-							: require __DIR__ . '/_form.php'
+						match ($section)
+						{
+							'anilist' => require __DIR__ . '/_anilist.php',
+							'rate_limit' => require __DIR__ . '/_security.php',
+							default => require __DIR__ . '/_form.php',
+						};
 					?>
 				</section>
 				<?php $i++; ?>

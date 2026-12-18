@@ -76,9 +76,9 @@ abstract class APIRequestBuilder
 	{
 		$request = new Request($uri);
 		$request->setHeader('User-Agent', USER_AGENT);
-		$request->setInactivityTimeout(10.0);
-		$request->setTlsHandshakeTimeout(10.0);
-		$request->setTcpConnectTimeout(10.0);
+		$request->setInactivityTimeout(30.0);
+		$request->setTlsHandshakeTimeout(30.0);
+		$request->setTcpConnectTimeout(30.0);
 		$request->setTransferTimeout(30.0);
 
 		return $request;

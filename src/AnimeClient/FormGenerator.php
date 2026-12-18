@@ -93,6 +93,20 @@ final class FormGenerator
 				$params['type'] = 'text';
 				break;
 
+			case 'number':
+				$params['type'] = 'number';
+				$params['attribs']['min'] = '1';
+				break;
+
+			case 'list':
+				$params['type'] = 'textarea';
+				$params['attribs']['rows'] = '5';
+				if (is_array($value))
+				{
+					$params['value'] = implode("\n", array_map(strval(...), $value));
+				}
+				break;
+
 			case 'select':
 				$params['type'] = 'select';
 				$params['options'] = array_flip($form['options']);

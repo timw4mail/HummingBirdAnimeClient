@@ -30,10 +30,18 @@ use Psr\SimpleCache\CacheInterface;
 
 use function Aviat\Ion\_dir;
 
-if ( ! defined('HB_APP_DIR'))
+if (! defined('HB_APP_DIR'))
 {
 	define('HB_APP_DIR', __DIR__);
+}
+
+if (! defined('ROOT_DIR'))
+{
 	define('ROOT_DIR', dirname(HB_APP_DIR));
+}
+
+if (! defined('TEMPLATE_DIR'))
+{
 	define('TEMPLATE_DIR', _dir(HB_APP_DIR, 'templates'));
 }
 

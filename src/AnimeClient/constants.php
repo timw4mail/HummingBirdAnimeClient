@@ -265,4 +265,84 @@ const SETTINGS_MAP = [
 			'default' => 'anime_collection.sqlite',
 		],
 	],
+	'rate_limit' => [
+		'enabled' => [
+			'type' => 'boolean',
+			'title' => 'Enable Rate Limiting & IP Blocking',
+			'default' => true,
+			'description' => 'Enforce global/route rate limits and block configured IP ranges',
+		],
+		'global' => [
+			'type' => 'subfield',
+			'title' => 'Global Rate Limit',
+			'fields' => [
+				'limit' => [
+					'type' => 'number',
+					'title' => 'Request Limit',
+					'default' => 120,
+					'description' => 'Maximum requests allowed per IP within the window',
+				],
+				'window' => [
+					'type' => 'number',
+					'title' => 'Window (seconds)',
+					'default' => 60,
+					'description' => 'Time window in seconds for the global rate limit',
+				],
+			],
+		],
+		'routes' => [
+			'type' => 'subfield',
+			'title' => 'Route Rate Limits',
+			'fields' => [
+				'login.post' => [
+					'type' => 'subfield',
+					'title' => 'Login (login.post)',
+					'fields' => [
+						'limit' => [
+							'type' => 'number',
+							'title' => 'Request Limit',
+							'default' => 5,
+							'description' => 'Maximum login attempts allowed within the window',
+						],
+						'window' => [
+							'type' => 'number',
+							'title' => 'Window (seconds)',
+							'default' => 300,
+							'description' => 'Time window in seconds for login rate limiting',
+						],
+					],
+				],
+				'cache_purge' => [
+					'type' => 'subfield',
+					'title' => 'Cache Purge (cache_purge)',
+					'fields' => [
+						'limit' => [
+							'type' => 'number',
+							'title' => 'Request Limit',
+							'default' => 10,
+							'description' => 'Maximum cache purge requests allowed within the window',
+						],
+						'window' => [
+							'type' => 'number',
+							'title' => 'Window (seconds)',
+							'default' => 60,
+							'description' => 'Time window in seconds for cache purge rate limiting',
+						],
+					],
+				],
+			],
+		],
+		'blocked_ips' => [
+			'type' => 'list',
+			'title' => 'Blocked IPs & CIDR Ranges',
+			'default' => [],
+			'description' => 'IPv4/IPv6 addresses or CIDR ranges to block (one per line, e.g. 2a03:2800:f806::/48)',
+		],
+		'trusted_proxies' => [
+			'type' => 'list',
+			'title' => 'Trusted Proxies',
+			'default' => [],
+			'description' => 'Reverse proxy IPs or CIDR ranges whose X-Forwarded-For header is trusted (one per line)',
+		],
+	],
 ];

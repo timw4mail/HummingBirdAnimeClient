@@ -61,6 +61,47 @@ final class SettingsControllerTest extends AnimeClientTestCase
 		$this->assertTrue(true);
 	}
 
+	public function testIndexRendersSecurityTab(): void
+	{
+		$auth = $this->createMock(\Aviat\AnimeClient\API\Kitsu\Auth::class);
+		$auth->method('isAuthenticated')->willReturn(true);
+		$this->container->setInstance('auth', $auth);
+
+		$config = $this->container->get('config');
+		$config->set('view_path', self::ROOT_DIR . '/app/views');
+		$config->set('default_anime_list_path', 'watching');
+		$config->set('default_manga_list_path', 'reading');
+		$config->set('rate_limit', [
+			'enabled' => true,
+			'global' => ['limit' => 120, 'window' => 60],
+			'routes' => [
+				'login.post' => ['limit' => 5, 'window' => 300],
+				'cache_purge' => ['limit' => 10, 'window' => 60],
+			],
+			'blocked_ips' => ['2a03:2800:f806::/48'],
+			'trusted_proxies' => [],
+		]);
+
+		$controller = new SettingsController($this->container);
+
+		ob_start();
+		try
+		{
+			$controller->index();
+			$output = (string) ob_get_contents();
+		}
+		finally
+		{
+			ob_end_clean();
+		}
+
+		$this->assertStringContainsString('<h3>Security</h3>', $output);
+		$this->assertStringContainsString('config[rate_limit][blocked_ips]', $output);
+		$this->assertStringContainsString('2a03:2800:f806::/48', $output);
+		$this->assertStringContainsString('config[rate_limit][global][limit]', $output);
+		$this->assertStringContainsString('config[rate_limit][routes][login.post][limit]', $output);
+	}
+
 	public function testUpdate(): void
 	{
 		$this->setSuperGlobals(['_POST' => ['config' => []]]);

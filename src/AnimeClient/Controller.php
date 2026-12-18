@@ -274,12 +274,6 @@ class Controller
 
 		$view->addHeader('Content-Security-Policy', implode('; ', $csp));
 		$view->appendOutput($this->loadPartial($view, 'header', $data));
-
-		if (array_key_exists('message', $data) && is_array($data['message']))
-		{
-			$view->appendOutput($this->loadPartial($view, 'message', $data['message']));
-		}
-
 		$view->appendOutput($this->loadPartial($view, $template, $data));
 		$view->appendOutput($this->loadPartial($view, 'footer', $data));
 

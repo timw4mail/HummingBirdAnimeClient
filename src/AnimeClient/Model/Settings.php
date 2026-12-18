@@ -14,10 +14,12 @@
 
 namespace Aviat\AnimeClient\Model;
 
+use Aviat\AnimeClient\Security\IpMatcher;
 use Aviat\AnimeClient\Types\Config;
 use Aviat\AnimeClient\Types\UndefinedPropertyException;
 use Aviat\Ion\ConfigInterface;
 use Aviat\Ion\Di\ContainerAware;
+use InvalidArgumentException;
 
 use function Aviat\AnimeClient\arrayToToml;
 use function Aviat\Ion\_dir;
@@ -79,25 +81,25 @@ final class Settings
 			{
 				if ($value['type'] === 'subfield')
 				{
-					foreach ($value['fields'] as $k => $field)
-					{
-						if (! array_key_exists($k, $values[$key] ?? []))
-						{
-							unset($value['fields'][$k]);
-
-							continue;
-						}
-
-						$value['fields'][$k]['disabled'] = false;
-						$value['fields'][$k]['display'] = true;
-						$value['fields'][$k]['readonly'] = false;
-						$value['fields'][$k]['value'] = $values[$key][$k];
-					}
+					$value = $this->populateSubfield(
+						$value,
+						is_array($values[$key] ?? null) ? $values[$key] : [],
+						$file === 'rate_limit',
+					);
 				}
 
-				$value['value'] = array_key_exists($key, $values) && is_scalar($values[$key])
-					? $values[$key]
-					: $value['default'] ?? '';
+				if ($value['type'] === 'list')
+				{
+					$value['value'] = array_key_exists($key, $values) && is_array($values[$key])
+						? $values[$key]
+						: ($value['default'] ?? []);
+				}
+				else
+				{
+					$value['value'] = array_key_exists($key, $values) && is_scalar($values[$key])
+						? $values[$key]
+						: $value['default'] ?? '';
+				}
 
 				foreach (['readonly', 'disabled'] as $flag)
 				{
@@ -109,7 +111,6 @@ final class Settings
 					$value[$flag] = false;
 				}
 
-				/** @phpstan-ignore nullCoalesce.offset */
 				$value['display'] ??= true;
 
 				$output[$file][$key] = $value;
@@ -125,6 +126,11 @@ final class Settings
 	 */
 	public function validateSettings(array $settings): array
 	{
+		if (isset($settings['rate_limit']) && is_array($settings['rate_limit']))
+		{
+			$settings['rate_limit'] = $this->normalizeRateLimitSettings($settings['rate_limit']);
+		}
+
 		$cfg = Config::check($settings);
 		if (! is_iterable($cfg))
 		{
@@ -140,23 +146,20 @@ final class Settings
 		{
 			if (is_scalar($val))
 			{
-				$looseConfig[$key] = match ($val)
-				{
-					'1' => true,
-					'0' => false,
-					default => $val,
-				};
+				$looseConfig[$key] = $this->normalizeScalarValue($val);
 			}
-			elseif (is_array($val) && $val !== [])
+			elseif (is_array($val) && ($val !== [] || $key === 'rate_limit'))
 			{
 				foreach ($val as $k => $v)
 				{
-					$keyedConfig[$key][$k] = match ($v)
+					if (is_array($v))
 					{
-						'1' => true,
-						'0' => false,
-						default => $v,
-					};
+						$keyedConfig[$key][$k] = $this->normalizeArrayValues($v);
+					}
+					else
+					{
+						$keyedConfig[$key][$k] = $this->normalizeScalarValue($v);
+					}
 				}
 			}
 		}
@@ -194,7 +197,7 @@ final class Settings
 		try {
 			$settings = $this->validateSettings($settings);
 		}
-		catch (UndefinedPropertyException $e) {
+		catch (UndefinedPropertyException | InvalidArgumentException $e) {
 			return false;
 		}
 
@@ -229,5 +232,166 @@ final class Settings
 		}
 
 		return true;
+	}
+
+	/**
+	 * @param array<string, mixed> $fieldDef
+	 * @param array<string, mixed> $currentValues
+	 * @return array<string, mixed>
+	 */
+	private function populateSubfield(array $fieldDef, array $currentValues, bool $keepMissingDefaults): array
+	{
+		foreach ($fieldDef['fields'] as $k => $field)
+		{
+			$hasValue = array_key_exists($k, $currentValues);
+			if (! $hasValue && ! $keepMissingDefaults)
+			{
+				unset($fieldDef['fields'][$k]);
+
+				continue;
+			}
+
+			if (($field['type'] ?? '') === 'subfield')
+			{
+				$nestedValues = $hasValue && is_array($currentValues[$k]) ? $currentValues[$k] : [];
+				$fieldDef['fields'][$k] = $this->populateSubfield($field, $nestedValues, $keepMissingDefaults);
+
+				continue;
+			}
+
+			$fieldDef['fields'][$k]['disabled'] = false;
+			$fieldDef['fields'][$k]['display'] = true;
+			$fieldDef['fields'][$k]['readonly'] = false;
+			$fieldDef['fields'][$k]['value'] = $hasValue
+				? $currentValues[$k]
+				: ($field['default'] ?? '');
+		}
+
+		return $fieldDef;
+	}
+
+	/**
+	 * @param array<string, mixed> $rateLimit
+	 * @return array<string, mixed>
+	 */
+	private function normalizeRateLimitSettings(array $rateLimit): array
+	{
+		if (array_key_exists('enabled', $rateLimit) && is_scalar($rateLimit['enabled']))
+		{
+			$rateLimit['enabled'] = (bool) $this->normalizeScalarValue($rateLimit['enabled']);
+		}
+
+		foreach (['blocked_ips', 'trusted_proxies'] as $listKey)
+		{
+			if (! array_key_exists($listKey, $rateLimit))
+			{
+				continue;
+			}
+
+			$raw = $rateLimit[$listKey];
+			$items = is_string($raw)
+				? (preg_split('/[\r\n,]+/', $raw) ?: [])
+				: (is_array($raw) ? $raw : []);
+
+			$normalized = [];
+			foreach ($items as $item)
+			{
+				if (! is_string($item))
+				{
+					continue;
+				}
+
+				$trimmed = trim($item);
+				if ($trimmed === '')
+				{
+					continue;
+				}
+
+				if (! IpMatcher::isValidPattern($trimmed))
+				{
+					throw new InvalidArgumentException("Invalid IP or CIDR range: {$trimmed}");
+				}
+
+				$normalized[] = $trimmed;
+			}
+
+			$rateLimit[$listKey] = $normalized;
+		}
+
+		if (isset($rateLimit['global']) && is_array($rateLimit['global']))
+		{
+			$rateLimit['global'] = $this->normalizeRateLimitBucket($rateLimit['global']);
+		}
+
+		if (isset($rateLimit['routes']) && is_array($rateLimit['routes']))
+		{
+			foreach ($rateLimit['routes'] as $routeName => $bucket)
+			{
+				if (is_array($bucket))
+				{
+					$rateLimit['routes'][$routeName] = $this->normalizeRateLimitBucket($bucket);
+				}
+			}
+		}
+
+		return $rateLimit;
+	}
+
+	/**
+	 * @param array<string, mixed> $bucket
+	 * @return array<string, int>
+	 */
+	private function normalizeRateLimitBucket(array $bucket): array
+	{
+		$normalized = [];
+		foreach (['limit', 'window'] as $key)
+		{
+			if (! array_key_exists($key, $bucket))
+			{
+				continue;
+			}
+
+			$val = $bucket[$key];
+			if (! is_int($val) && ! (is_string($val) && ctype_digit($val)))
+			{
+				throw new InvalidArgumentException("Rate limit {$key} must be a positive integer.");
+			}
+
+			$intVal = (int) $val;
+			if ($intVal < 1)
+			{
+				throw new InvalidArgumentException("Rate limit {$key} must be at least 1.");
+			}
+
+			$normalized[$key] = $intVal;
+		}
+
+		return $normalized;
+	}
+
+	private function normalizeScalarValue(mixed $val): mixed
+	{
+		return match ($val)
+		{
+			'1' => true,
+			'0' => false,
+			default => $val,
+		};
+	}
+
+	/**
+	 * @param array<mixed> $values
+	 * @return array<mixed>
+	 */
+	private function normalizeArrayValues(array $values): array
+	{
+		foreach ($values as $k => $v)
+		{
+			$values[$k] = is_array($v)
+				? $this->normalizeArrayValues($v)
+				: $this->normalizeScalarValue($v);
+		}
+
+		return $values;
 	}
 }
